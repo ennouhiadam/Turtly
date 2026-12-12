@@ -1,0 +1,191 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Turtly",
+  "scopeName": "source.turtly",
+  "fileTypes": [
+    "trtl"
+  ],
+  "patterns": [
+    {
+      "begin": "//",
+      "end": "//",
+      "name": "comment.block.turtly"
+    },
+    {
+      "begin": "\"",
+      "end": "\"",
+      "name": "string.quoted.double.turtly",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.turtly"
+        }
+      ]
+    },
+    {
+      "begin": "'",
+      "end": "'",
+      "name": "string.quoted.single.turtly",
+      "patterns": [
+        {
+          "match": "\\\\.",
+          "name": "constant.character.escape.turtly"
+        }
+      ]
+    },
+    {
+      "match": "\\b\\d+\\.\\d+(?:[eE][+-]?\\d+)?\\b",
+      "name": "constant.numeric.float.turtly"
+    },
+    {
+      "match": "\\b\\d+[eE][+-]?\\d+\\b",
+      "name": "constant.numeric.float.turtly"
+    },
+    {
+      "match": "\\b\\d+\\b",
+      "name": "constant.numeric.int.turtly"
+    },
+    {
+      "match": "(?i)\\b(?:true|false)\\b",
+      "name": "constant.language.boolean.turtly"
+    },
+    {
+      "match": "\\bnull\\b",
+      "name": "constant.language.null.turtly"
+    },
+    {
+      "match": "\\bcolour\\b",
+      "name": "invalid.illegal.colour.turtly"
+    },
+    {
+      "match": "^\\s*(match)\\b",
+      "captures": {
+        "1": {
+          "name": "keyword.control.match.turtly"
+        }
+      }
+    },
+    {
+      "match": "^\\s*(case)\\b",
+      "captures": {
+        "1": {
+          "name": "keyword.control.case.turtly"
+        }
+      }
+    },
+    {
+      "match": "^\\s*(global)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.global.turtly"
+        },
+        "2": {
+          "name": "variable.other.readwrite.global.turtly"
+        }
+      }
+    },
+    {
+      "match": "^\\s*(func)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.function.turtly"
+        },
+        "2": {
+          "name": "entity.name.function.turtly"
+        }
+      }
+    },
+    {
+      "match": "^\\s*(dict)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.dict.turtly"
+        },
+        "2": {
+          "name": "variable.other.readwrite.turtly"
+        }
+      }
+    },
+    {
+      "match": "^\\s*(path)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.path.turtly"
+        },
+        "2": {
+          "name": "variable.other.readwrite.turtly"
+        }
+      }
+    },
+    {
+      "match": "^\\s*(let)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.variable.turtly"
+        },
+        "2": {
+          "name": "variable.other.readwrite.turtly"
+        }
+      }
+    },
+    {
+      "match": "\\b(?:and|or|not|in)\\b",
+      "name": "keyword.operator.word.turtly"
+    },
+    {
+      "match": "\\b(?:let|path|dict|if|elif|else|while|for|func|return|break|continue|pass|stop|suppress|global)\\b",
+      "name": "keyword.control.turtly"
+    },
+    {
+      "match": "\\boutput\\s*\\.\\s*nl\\b",
+      "name": "support.function.builtin.turtly"
+    },
+    {
+      "match": "\\b(?:output|input|len|str|int|float|flt|bool|boolean|abs|floor|ceil|sqrt|min|max|range|round|random)\\b",
+      "name": "support.function.builtin.turtly"
+    },
+    {
+      "match": "\\b(call)\\s*\\.\\s*([\\p{L}_][\\p{L}\\p{N}_]*)\\s*(?=\\()",
+      "captures": {
+        "1": {
+          "name": "keyword.other.call.turtly"
+        },
+        "2": {
+          "name": "entity.name.function.call.turtly"
+        }
+      }
+    },
+    {
+      "match": "\\.\\s*(?:len|contains|cap|caps|up|low|count|find|add|remove)\\s*(?=\\()",
+      "name": "support.function.method.turtly"
+    },
+    {
+      "match": "[\\p{L}_][\\p{L}\\p{N}_]*\\s*(?=\\()",
+      "name": "entity.name.function.call.turtly"
+    },
+    {
+      "match": "\\b_\\b",
+      "name": "constant.language.wildcard.turtly"
+    },
+    {
+      "match": "^\\s*(class|id|page|window|icon|set|enable|disable|tab|name|button|dropdown|image|upload|video|yield)\\b",
+      "captures": {
+        "1": {
+          "name": "keyword.other.reserved.turtly"
+        }
+      }
+    },
+    {
+      "match": "[\\p{L}_][\\p{L}\\p{N}_]*",
+      "name": "variable.other.turtly"
+    },
+    {
+      "match": "\\*\\*=|~/=|\\+=|-=|\\*=|/=|%=|==|!=|<=|>=|\\*\\*|~/|\\+|-|\\*|/|%|=|<|>",
+      "name": "keyword.operator.turtly"
+    },
+    {
+      "match": "[()\\[\\]{}.,:;]",
+      "name": "punctuation.separator.turtly"
+    }
+  ]
+}

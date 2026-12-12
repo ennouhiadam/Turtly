@@ -1,0 +1,14 @@
+let previous = 0;
+let current = 1;
+let count = 0;
+
+while count < 10:
+    output(previous);
+    if count < 9:
+        output(" ");
+    let next = previous + current;
+    let previous = current;
+    let current = next;
+    let count += 1;
+
+output.nl();

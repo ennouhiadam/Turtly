@@ -1,0 +1,139 @@
+{
+  "Function": {
+    "prefix": "func",
+    "body": [
+      "func ${1:name}(${2:args}):",
+      "\t$0"
+    ],
+    "description": "Declare a Turtly function."
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if ${1:condition}:",
+      "\t$0"
+    ],
+    "description": "Start an if block."
+  },
+  "If else": {
+    "prefix": "ifelse",
+    "body": [
+      "if ${1:condition}:",
+      "\t${2:pass}",
+      "else:",
+      "\t$0"
+    ],
+    "description": "Start an if/else block."
+  },
+  "If elif else": {
+    "prefix": "ifelif",
+    "body": [
+      "if ${1:condition}:",
+      "\t${2:pass}",
+      "elif ${3:condition}:",
+      "\t${4:pass}",
+      "else:",
+      "\t$0"
+    ],
+    "description": "Start an if/elif/else block."
+  },
+  "While": {
+    "prefix": "while",
+    "body": [
+      "while ${1:condition}:",
+      "\t$0"
+    ],
+    "description": "Start a while loop."
+  },
+  "For range": {
+    "prefix": "forrange",
+    "body": [
+      "for ${1:i} in range(${2:0}, ${3:10}):",
+      "\t$0"
+    ],
+    "description": "Loop over a range."
+  },
+  "For dictionary": {
+    "prefix": "fordict",
+    "body": [
+      "for ${1:item} in ${2:items}:",
+      "\t$0"
+    ],
+    "description": "Loop over a dictionary."
+  },
+  "Dictionary": {
+    "prefix": "dict",
+    "body": [
+      "dict ${1:items} = [${2}];",
+      "$0"
+    ],
+    "description": "Declare a dictionary."
+  },
+  "Path": {
+    "prefix": "path",
+    "body": [
+      "path ${1:assets} = \"${2:~/assets}\";",
+      "$0"
+    ],
+    "description": "Declare a path."
+  },
+  "Match": {
+    "prefix": "match",
+    "body": [
+      "match ${1:value}:",
+      "\tcase ${2:value}:",
+      "\t\t${3:pass}",
+      "\tcase _:",
+      "\t\t$0"
+    ],
+    "description": "Start a match block."
+  },
+  "Let": {
+    "prefix": "let",
+    "body": [
+      "let ${1:name} = ${2:value};",
+      "$0"
+    ],
+    "description": "Declare or update a variable."
+  },
+  "Output line": {
+    "prefix": "output",
+    "body": [
+      "output.nl(${1});",
+      "$0"
+    ],
+    "description": "Write a line of output."
+  },
+  "Function call": {
+    "prefix": "call",
+    "body": [
+      "call.${1:name}(${2});",
+      "$0"
+    ],
+    "description": "Call a function with the explicit call form."
+  },
+  "Suppress block": {
+    "prefix": "suppress",
+    "body": [
+      "suppress:",
+      "\t$0"
+    ],
+    "description": "Protect a block from runtime failures."
+  },
+  "Round near": {
+    "prefix": "roundnear",
+    "body": [
+      "round(${1:value}[near:${2:2}])",
+      "$0"
+    ],
+    "description": "Round to the nearest number of decimal places."
+  },
+  "Round cut": {
+    "prefix": "roundcut",
+    "body": [
+      "round(${1:value}[cut:${2:2}])",
+      "$0"
+    ],
+    "description": "Drop digits after a decimal place, toward zero."
+  }
+}

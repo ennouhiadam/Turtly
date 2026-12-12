@@ -1,0 +1,13 @@
+let target = 37;
+let tries = 0;
+
+while true:
+    let guess = int(input("Guess a number from 1 to 100: "));
+    let tries += 1;
+    if guess < target:
+        output.nl("Too low!");
+    elif guess > target:
+        output.nl("Too high!");
+    else:
+        output.nl("You got it in " + tries + " tries!");
+        break;

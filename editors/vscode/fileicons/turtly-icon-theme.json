@@ -1,0 +1,14 @@
+{
+  "iconDefinitions": {
+    "_turtly_file": {
+      "iconPath": "./file-icon.png"
+    }
+  },
+  "fileExtensions": {
+    "trtl": "_turtly_file"
+  },
+  "fileNames": {
+    "turtly.toml": "_turtly_file"
+  },
+  "hidesExplorerArrows": false
+}

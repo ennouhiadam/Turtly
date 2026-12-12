@@ -1,0 +1,17 @@
+let phrase = "Turtly makes friendly programs";
+let vowels = 0;
+let consonants = 0;
+let spaces = 0;
+
+for ch in phrase:
+    if ch == " ":
+        let spaces += 1;
+    elif ch in ["a", "e", "i", "o", "u"]:
+        let vowels += 1;
+    else:
+        let consonants += 1;
+
+output.nl("Text: " + phrase);
+output.nl("Vowels: " + vowels);
+output.nl("Consonants: " + consonants);
+output.nl("Spaces: " + spaces);

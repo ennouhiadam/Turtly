@@ -1,0 +1,6 @@
+let total = 0;
+let i = 0;
+while i < 10000000:
+    let total += i;
+    let i += 1;
+output.nl(total);

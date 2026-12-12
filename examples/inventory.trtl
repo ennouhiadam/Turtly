@@ -1,0 +1,12 @@
+dict shelf = ["apple", "pear", "plum"];
+shelf[1] = "peach";
+shelf.add("fig");
+shelf.remove(0);
+
+output.nl("Shelf: " + shelf);
+output.nl("First: " + shelf[0]);
+output.nl("Last: " + shelf[-1]);
+output.nl("Count: " + len(shelf));
+
+for item in shelf:
+    output.nl("- " + item);

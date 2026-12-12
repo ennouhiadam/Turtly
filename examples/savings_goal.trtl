@@ -1,0 +1,10 @@
+func months_to_goal(goal, monthly):
+    let saved = 0;
+    let months = 0;
+    while saved < goal:
+        let saved += monthly;
+        let months += 1;
+    return months;
+
+output.nl("Months to save 1000: " + months_to_goal(1000, 150));
+output.nl("Months to save 5000: " + months_to_goal(5000, 400));

@@ -1,0 +1,123 @@
+import argparse
+import json
+import zipfile
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+ROOT = Path(__file__).resolve().parent
+
+CONTENT_TYPES = """<?xml version="1.0" encoding="utf-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension=".json" ContentType="application/json" />
+  <Default Extension=".js" ContentType="application/javascript" />
+  <Default Extension=".md" ContentType="text/markdown" />
+  <Default Extension=".png" ContentType="image/png" />
+  <Default Extension=".txt" ContentType="text/plain" />
+  <Default Extension=".vsixmanifest" ContentType="text/xml" />
+</Types>
+"""
+
+FILES = [
+    "package.json",
+    "extension.js",
+    "language-configuration.json",
+    "syntaxes/turtly.tmLanguage.json",
+    "snippets/turtly.json",
+    "fileicons/turtly-icon-theme.json",
+    "fileicons/file-icon.png",
+    "assets/icon.png",
+    "assets/file-icon.png",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+]
+
+
+def manifest(package):
+    description = escape(package["description"])
+    display_name = escape(package["displayName"])
+    tags = escape(",".join(package.get("keywords", [])))
+    categories = escape(",".join(package.get("categories", [])))
+    engine = escape(package["engines"]["vscode"])
+    publisher = escape(package["publisher"])
+    name = escape(package["name"])
+    version = escape(package["version"])
+    return f"""<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+  <Metadata>
+    <Identity Language="en-US" Id="{name}" Version="{version}" Publisher="{publisher}" />
+    <DisplayName>{display_name}</DisplayName>
+    <Description xml:space="preserve">{description}</Description>
+    <Tags>{tags}</Tags>
+    <Categories>{categories}</Categories>
+    <GalleryFlags>Public</GalleryFlags>
+    <Properties>
+      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{engine}" />
+      <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="" />
+      <Property Id="Microsoft.VisualStudio.Code.ExtensionPack" Value="" />
+      <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="workspace" />
+      <Property Id="Microsoft.VisualStudio.Code.LocalizedLanguages" Value="" />
+    </Properties>
+  </Metadata>
+  <Installation>
+    <InstallationTarget Id="Microsoft.VisualStudio.Code" />
+  </Installation>
+  <Dependencies />
+  <Assets>
+    <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Code.Readme" Path="extension/README.md" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Code.Changelog" Path="extension/CHANGELOG.md" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Code.License" Path="extension/LICENSE" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Code.Icon" Path="extension/assets/icon.png" Addressable="true" />
+  </Assets>
+</PackageManifest>
+"""
+
+
+def build(output):
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", CONTENT_TYPES)
+        archive.writestr("extension.vsixmanifest", manifest(package))
+        for relative in FILES:
+            source = ROOT / relative
+            if not source.is_file():
+                raise SystemExit(f"missing extension file: {relative}")
+            archive.write(source, "extension/" + relative)
+    with zipfile.ZipFile(output) as archive:
+        names = set(archive.namelist())
+        required = {
+            "[Content_Types].xml",
+            "extension.vsixmanifest",
+            "extension/package.json",
+            "extension/syntaxes/turtly.tmLanguage.json",
+            "extension/snippets/turtly.json",
+            "extension/fileicons/turtly-icon-theme.json",
+            "extension/fileicons/file-icon.png",
+            "extension/assets/icon.png",
+            "extension/assets/file-icon.png",
+            "extension/README.md",
+            "extension/CHANGELOG.md",
+            "extension/LICENSE",
+        }
+        missing = sorted(required - names)
+        if missing:
+            raise SystemExit("incomplete VSIX: " + ", ".join(missing))
+    print(f"Wrote {output} with {len(FILES) + 2} entries.")
+
+
+def main():
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser(description="Build the Turtly VSIX package.")
+    parser.add_argument(
+        "--out",
+        default=str(ROOT / "dist" / f"turtly-{package['version']}.vsix"),
+        help="output VSIX path",
+    )
+    args = parser.parse_args()
+    build(Path(args.out))
+
+
+if __name__ == "__main__":
+    main()

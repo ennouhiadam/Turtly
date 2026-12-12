@@ -1,0 +1,7 @@
+let mood = "🚀";
+let name = "Turtly";
+let mixed = "hé✌️";
+
+output.nl(name + " says " + mood + "!");
+output.nl("Characters in mixed: " + len(mixed));
+output.nl("Uppercase turtle: " + "TURTLY!");

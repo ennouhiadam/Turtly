@@ -1,0 +1,7 @@
+path assets = "assets\\sprites//hero.png";
+path saves = "~/saves/slot1";
+path backup = assets + ".bak";
+
+output.nl("Assets: " + assets);
+output.nl("Saves: " + saves);
+output.nl("Backup: " + backup);

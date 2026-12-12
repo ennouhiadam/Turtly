@@ -1,0 +1,7 @@
+func fahrenheit(celsius):
+    return celsius * 9 / 5 + 32;
+
+for celsius in range(-10, 41):
+    if celsius % 10 == 0:
+        let f = fahrenheit(celsius);
+        output.nl(str(celsius) + "C = " + round(f[cut:1]) + "F");

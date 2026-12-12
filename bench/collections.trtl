@@ -1,0 +1,9 @@
+dict nums = [];
+let i = 0;
+while i < 1000000:
+    nums.add(i);
+    let i += 1;
+let sum = 0;
+for n in nums:
+    let sum += n;
+output.nl(sum);

@@ -1,0 +1,6 @@
+let text = "";
+let i = 0;
+while i < 100000:
+    let text = text + "x";
+    let i += 1;
+output.nl(str(len(text)));

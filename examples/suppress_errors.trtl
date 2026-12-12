@@ -1,0 +1,8 @@
+func risky(divisor):
+    return 10 / divisor;
+
+suppress:
+    output.nl(risky(0));
+    output.nl("This line still runs.");
+
+output.nl("Done: " + risky(2));

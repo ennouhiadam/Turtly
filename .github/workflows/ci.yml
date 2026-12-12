@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools
+          curl -fsSL -o /tmp/nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v2.49.1/nfpm_2.49.1_Linux_x86_64.tar.gz
+          echo "381db5efc5b65219f14b91aae0493577191ac399d1108abd5d1387a6ff900dd6  /tmp/nfpm.tar.gz" | sha256sum -c -
+          tar xzf /tmp/nfpm.tar.gz -C /tmp nfpm
+          sudo install -m 755 /tmp/nfpm /usr/local/bin/nfpm
+          nfpm --version
+
+      - name: Cache cargo build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint with clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Verify macOS ad-hoc signing
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          ./target/release/turtly export examples/hello.trtl --format app --out /tmp/hello-macos
+          codesign --verify --verbose=2 /tmp/hello-macos
+          ./target/release/turtly export examples/hello.trtl --format app --out /tmp/hello-macos-sign --sign -
+          codesign --verify --verbose=2 /tmp/hello-macos-sign
+
+      - name: Smoke-test the release command
+        run: |
+          cargo run --release -- --version
+          cargo run --release -- check examples/hello.trtl
+
+      - name: Smoke-test packaging (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ./target/release/turtly export examples/hello.trtl --format deb --out /tmp/hello.deb
+          dpkg-deb --info /tmp/hello.deb
+          ./target/release/turtly export examples/hello.trtl --format zip --out /tmp/hello.zip
+          python3 -c "import zipfile; z = zipfile.ZipFile('/tmp/hello.zip'); assert z.testzip() is None"
+          ./target/release/turtly export examples/hello.trtl --format tar.gz --out /tmp/hello.tar.gz
+          tar tzf /tmp/hello.tar.gz
+          ./target/release/turtly export examples/hello.trtl --format appimage --out /tmp/hello.AppImage
+          /tmp/hello.AppImage --appimage-extract-and-run
+          ./target/release/turtly export examples/hello.trtl --format rpm --out /tmp/hello.rpm
+          test -s /tmp/hello.rpm
+          ./target/release/turtly export examples/hello.trtl --format aur --out /tmp/hello-aur
+          test -f /tmp/hello-aur/hello/PKGBUILD
+          test -f /tmp/hello-aur/hello-bin/PKGBUILD

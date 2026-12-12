@@ -1,0 +1,603 @@
+# Turtly language specification
+
+This document describes Turtly v0.1.0 as implemented by this repository. It is
+the source of truth for language behaviour and for the integration tests in
+`tests/language.rs`.
+
+## Contents
+
+1. [Source files](#1-source-files)
+2. [Comments](#2-comments)
+3. [Text values](#3-text-values)
+4. [Numbers](#4-numbers)
+5. [Names and keywords](#5-names-and-keywords)
+6. [Values and dictionaries](#6-values-and-dictionaries)
+7. [Methods](#7-methods)
+8. [Casts](#8-casts)
+9. [Operators](#9-operators)
+10. [Variables, scope, and global](#10-variables-scope-and-global)
+11. [Statements](#11-statements)
+12. [Built-in functions](#12-built-in-functions)
+13. [Rounding](#13-rounding)
+14. [Errors](#14-errors)
+15. [Limits](#15-limits)
+16. [Execution model](#16-execution-model)
+17. [Worked example](#17-worked-example)
+
+## 1. Source files
+
+Turtly programs use the `.trtl` extension and UTF-8 text. The lexer accepts LF,
+CRLF, and lone CR line endings, and strips an optional UTF-8 byte-order mark at
+the start of the file. Source lines are reported with 1-based line numbers.
+
+Statements normally end with a semicolon or a newline. A semicolon can separate
+several statements on one line. A colon introduces a block. Block bodies are
+either an indented set of lines or simple statements on the same line after the
+colon.
+
+Indentation uses spaces, and a tab counts as four spaces. An indented line
+starts a block. A dedent returns to an earlier indentation width. Every dedent
+must match a width that was used earlier. Blank lines and lines that contain
+only spaces or tabs do not affect indentation. Indentation is ignored inside
+unclosed parentheses or brackets, so calls and dictionary literals may span
+several lines.
+
+The first non-empty line of a program must not be indented.
+
+A shebang line is not special. Programs are loaded as files by the command
+line, not executed directly by the operating system.
+
+## 2. Comments
+
+Turtly comments start with two slashes and end with the next two slashes:
+
+```text
+output.nl("visible"); // this is hidden // output.nl("visible again");
+```
+
+A comment may span lines. The opening and closing markers are both required.
+An opening marker without a closing marker is a lexer error. Comment text is
+replaced with spaces before tokenising, so line numbers and error locations are
+preserved. Two slashes inside a quoted text value are ordinary text, not a
+comment.
+
+Because the closing marker is required, a line comment needs its own closing
+marker on the same line. A slash pair at the end of a line continues the
+comment across the following lines until another slash pair appears.
+
+## 3. Text values
+
+Text uses single or double quotes. The same quote must close the value. Text
+may contain newlines. A backslash escapes the active quote and a backslash;
+any other backslash is kept as written. There are no escape sequences for
+tabs, newlines, or Unicode code points.
+
+```turtly
+output.nl("single 'quotes' inside");
+output("double \"quotes\" inside");
+output.nl("a backslash: \\");
+```
+
+Text is stored as UTF-8. Length and iteration count Unicode characters, not
+bytes.
+
+## 4. Numbers
+
+Turtly has two number types:
+
+- `int`, a signed 64-bit whole number.
+- `float`, an IEEE-754 double-precision decimal number.
+
+A literal made only of digits is an `int`. A literal with a fractional part or
+an exponent is a `float`. A leading sign is a unary operator, not part of the
+literal. Underscores are not allowed. Infinite and not-a-number literals are
+rejected, as is a number immediately followed by an identifier character.
+
+```turtly
+output.nl(7);
+output.nl(7.0);
+output.nl(2 ** 10);
+output.nl(7 / 2);
+```
+
+Whole values display without a decimal part: `7.0` displays as `7`, and `-0.0`
+displays as `0`. A whole literal that is too large for 64 bits is a friendly
+error that suggests adding `.0`.
+
+Arithmetic follows these rules:
+
+- `+`, `-`, and `*` return an `int` when both sides are `int`. An answer that
+  does not fit in 64 bits is a friendly error suggesting `float(...)`.
+- If either side is a `float`, the answer is a `float`.
+- `/` always returns a `float`, even when both sides are whole numbers.
+- `~/` is whole division. Two whole numbers give an `int`; if either side is a
+  decimal number, the answer is a decimal number. It rounds down, toward
+  negative infinity.
+- `%` follows the sign of the divisor. Two whole numbers give an `int`;
+  otherwise the answer is a decimal number.
+- `**` returns an `int` when the base is an `int` and the exponent is a
+  non-negative `int`. Any other case returns a `float` or a friendly error.
+- An `int` and a `float` compare by numeric value, so `3 == 3.0` is true.
+
+## 5. Names and keywords
+
+A name starts with a Unicode alphabetic character or an underscore. It
+continues with Unicode alphanumeric characters or underscores.
+
+Hard keywords cannot be used as names: `let`, `path`, `dict`, `if`, `elif`,
+`else`, `while`, `for`, `in`, `func`, `return`, `break`, `continue`, `pass`,
+`stop`, `suppress`, `and`, `or`, `not`, `global`, and `null`. `true` and
+`false` are also reserved, and are accepted in any letter case.
+
+`match` and `case` are soft keywords. They start a match block only at the start
+of a statement and only in the shapes described below. They are still legal
+variable names, for example `let match = 2; let case = 3;`.
+
+The following soft keywords are reserved for future language features and cannot start a
+line yet: `class`, `id`, `page`, `window`, `icon`, `set`, `enable`, `disable`,
+`tab`, `name`, `button`, `dropdown`, `image`, `upload`, `video`, and `yield`.
+They are still legal inside expressions and after `let`, for example
+`let window = 3;`.
+
+Turtly always spells the colour type and keyword `color`. Writing `colour`
+anywhere is a friendly error that asks for `color`.
+
+Built-in function names cannot be redefined by a user function.
+
+## 6. Values and dictionaries
+
+Turtly has these value types:
+
+- `null`, the deliberate empty value.
+- booleans, written `true` and `false`.
+- `int` and `float` numbers.
+- text.
+- paths.
+- dictionaries, the only collection type.
+- ranges, produced by `range(start, stop)`.
+
+A variable that has been declared but not assigned yet is uninitialised.
+Reading it is a runtime error.
+
+Dictionaries are written with square brackets and hold any values. Dictionary
+names are plain names, with no `dict.` prefix:
+
+```turtly
+dict fruits = ["apple", "grape", 50 + " Calories", null];
+dict nested = [1, ["two", 3], true];
+output.nl(fruits);
+output.nl(nested);
+```
+
+The `dict` keyword declares the name. After that, use the name by itself to
+read the collection, index it, update an item, add an item, or remove an item. A
+dictionary declaration requires a `[ ]` literal on the right side. The old
+dotted form `dict.fruits` is a friendly error.
+
+Indexes start at 0. Negative indexes count from the end. Reading or writing an
+out-of-range position is a friendly runtime error. Indexes must be whole
+numbers.
+
+```turtly
+dict fruits = ["apple", "grape"];
+fruits[0] = "melon";
+fruits.add("pear");
+fruits.remove(-1);
+output.nl(fruits[0]);
+output.nl(fruits[-1]);
+```
+
+`add(value)` appends one value. `remove(position)` removes one value. Both
+change the dictionary in place. There is no tuple type, no set type, and no
+brace-literal collection syntax.
+
+A path value comes from `path name = expression;`. The right side must produce
+text. Backslashes become forward slashes, and repeated slashes collapse to one.
+A dot path component is preserved. Paths display like text, but they are a
+different type and do not equal an identical text value.
+
+```turtly
+path assets = "~\\game\\\\assets\\Logo.ico";
+output.nl(assets);
+```
+
+## 7. Methods
+
+Methods can be called on any value or expression. Text methods return new text
+and never change the original value:
+
+| Method | Works on | Result |
+| --- | --- | --- |
+| `len()` | text, path, dictionary, range | Character count, item count, or value count |
+| `contains(item)` | text or dictionary | `true` when the text contains a piece, or the dictionary has the item |
+| `cap()` | text | First character uppercase, remaining characters lowercase |
+| `caps()` | text | The first letter of each word uppercase |
+| `up()` | text | All characters uppercase |
+| `low()` | text | All characters lowercase |
+| `count(item)` | text or dictionary | Number of non-overlapping matches, or matching items |
+| `find(item)` | text or dictionary | Character position of the first match, or `-1` |
+| `add(item)` | dictionary | Appends one item and changes the dictionary |
+| `remove(position)` | dictionary | Removes one item and changes the dictionary |
+
+```turtly
+output.nl("hello world".cap());
+output.nl("hello world".caps());
+output.nl("banana".count("an"));
+output.nl("banana".find("na"));
+dict fruits = ["apple", "grape"];
+fruits.add("pear");
+output.nl(fruits.contains("pear"));
+output.nl(fruits.len());
+```
+
+`len(x)` is the same as `x.len()`. The `contains` operator was removed; use a
+method or `in`.
+
+## 8. Casts
+
+| Call | Result |
+| --- | --- |
+| `str(value)` | The displayed form as text |
+| `int(value)` | A whole number |
+| `float(value)` or `flt(value)` | A decimal number |
+| `bool(value)` or `boolean(value)` | A boolean from the truthiness rules |
+
+`int(number)` truncates toward zero, so `int(3.9)` is `3` and `int(-3.9)` is
+`-3`. `int(text)` accepts an optionally signed whole-number string. Passing
+decimal text such as `int("3.7")` is a friendly error that suggests
+`float("3.7")`. `float(text)` accepts a decimal-number string.
+
+Truthiness follows Python's shape, so `bool("false")` is `true` because the text
+is not empty. Only `bool("")`, `bool(0)`, `bool(0.0)`, `bool(null)`, and
+`bool(false)` are false.
+
+## 9. Operators
+
+Arithmetic and comparison operators, from lowest to highest precedence:
+
+| Level | Operators | Notes |
+| --- | --- | --- |
+| 1 | `or` | Short-circuit, returns an operand |
+| 2 | `and` | Short-circuit, returns an operand |
+| 3 | `not` | Unary |
+| 4 | `==` `!=` `<` `<=` `>` `>=` `in` `not in` | Not chainable |
+| 5 | `+` `-` | Left associative |
+| 6 | `*` `/` `~/` `%` | Left associative |
+| 7 | unary `+` `-` | Prefix |
+| 8 | `**` | Right associative, binds before unary minus |
+| 9 | calls, methods, indexing | Postfix |
+
+A chained comparison such as `1 < 2 < 3` is a parse error; write
+`1 < 2 and 2 < 3`.
+
+`+` adds two numbers. If either side is text, a path, or a dictionary, `+`
+returns text made from the displayed forms. Other arithmetic requires numbers.
+`/` is ordinary division and rejects division by zero. `~/` is floor division.
+`%` is modulo with the same sign as the divisor. `**` is exponentiation and
+rejects a zero base with a negative exponent and a negative base with a
+fractional exponent. Arithmetic results must be finite.
+
+`*` multiplies two numbers, or repeats text when one side is text and the
+other is a non-negative whole number. Text repetition may not exceed 64 MiB.
+
+`==` compares values. Numbers compare by numeric value across `int` and
+`float`; dictionaries compare deeply. Other different types are unequal.
+`!=` is not-equal. A single `=` is only valid in `let` and in a named argument.
+Writing `=` in a condition is a friendly error that asks for `==`.
+
+Ordering comparisons work only between two numbers, two text values, or two
+paths.
+
+`in` tests whether a value is an item in a dictionary, or whether a piece of
+text appears inside text. `not in` is its negation.
+
+`and` and `or` return one of their operands and short-circuit. Their truthiness
+rules are:
+
+- `null` is false.
+- `false` is false.
+- zero is false.
+- empty text, empty path, and empty dictionary are false.
+- everything else is true.
+
+## 10. Variables, scope, and global
+
+`let name = value;` declares or updates a variable. At the top level, the name
+is a global.
+
+Inside a function, `let name = value;` makes a local variable, even when a
+global with the same name exists. A local hides the global for the rest of the
+function. Locals do not escape when the function returns.
+
+A function may read a global when it has no local with that name:
+
+```turtly
+let score = 1;
+func read():
+    return score;
+output.nl(read());
+```
+
+Changing an existing global with a shortcut needs a `global` statement on its
+own line:
+
+```turtly
+let score = 1;
+func bump():
+    global score
+    let score += 4;
+bump();
+output.nl(score);
+```
+
+Without `global`, a shortcut that would change a global is a friendly error.
+Reading a local before it has a value is also a friendly error. Writing
+`let score = 4;` inside a function is allowed; it creates a new local and does
+not change the global.
+
+Shortcut assignments are available for all arithmetic operators:
+
+```turtly
+let score = 10;
+let score += 5;
+let score -= 2;
+let score *= 3;
+let score /= 2;
+output.nl(score);
+```
+
+Only a dictionary item can be changed with a bare `=` after an index:
+`fruits[0] = "melon";`. To change an ordinary variable, use `let`.
+
+`path name = value;` declares a path variable. The value must be text. A path
+variable can be updated with another `path name = value;` declaration. `path`
+and `dict` names cannot be updated with `let`.
+
+## 11. Statements
+
+### if, elif, else
+
+```turtly
+let x = 2;
+if x == 1:
+    output.nl("one");
+elif x == 2:
+    output.nl("two");
+else:
+    output.nl("other");
+```
+
+Conditions use the truthiness rules above. Every branch has its own block. A
+single `=` in a condition is a friendly error that asks for `==`.
+
+### while
+
+```turtly
+let x = 0;
+while x < 3:
+    output.nl(x);
+    let x += 1;
+```
+
+`break` leaves the nearest loop. `continue` starts the next iteration. Both are
+compile errors outside a loop.
+
+### for
+
+```turtly
+for i in range(1, 4):
+    output(i);
+output.nl();
+
+dict fruits = ["apple", "grape"];
+for fruit in fruits:
+    output.nl(fruit);
+
+for ch in "hé✌":
+    output.nl(ch);
+```
+
+`range(start, stop)` counts from `start` up to, but not including, `stop`. A
+zero or negative distance produces no iterations. Both arguments must be whole
+numbers. Ranges do not allocate a dictionary. Dictionary iteration reads items
+in order. Text iteration reads Unicode characters in order.
+
+### func, return, and arguments
+
+```turtly
+func greet(name, punct="!"):
+    return "Hello, " + name + punct;
+
+output.nl(greet("Turtly"));
+output.nl(greet(name="Turtly", punct="?"));
+```
+
+Functions are declared at the top level and may be called before their
+declaration. Arguments are passed by value, although dictionaries are shared
+references. Parameters may have defaults, and defaults must come after
+parameters without defaults.
+
+A call may use positional values, named values, or both. Positional values must
+come first. Missing, extra, duplicate, and unknown values are friendly compile
+errors. A function with no `return` value, or a bare `return;`, produces `null`.
+
+Turtly permits recursion, but the VM stops after 1000 nested function calls.
+Source recursion does not consume the Rust call stack.
+
+`call.name(...)` is an explicit call form. It is equivalent to `name(...)`.
+A user function cannot be named `call`, because `call.name()` is reserved.
+
+### match and case
+
+```turtly
+let x = 2;
+match x:
+    case 1:
+        output.nl("one");
+    case 2, 3:
+        output.nl("two or three");
+    case _:
+        output.nl("other");
+```
+
+`match` compares its value with each `case` using `==`. A case may list several
+values separated by commas. `case _:` matches every value and must be the last
+case. Cases do not fall through. Values may be numbers, text, `true`, `false`,
+and `null`. If no case matches and there is no `_`, nothing happens.
+
+### pass, stop, break, continue
+
+`pass` does nothing and is useful for an empty block. `stop;` ends the whole
+program immediately, even from inside a function. It is not an error and does
+not run any remaining statements.
+
+### suppress
+
+A suppress block protects its statements from runtime and unresolved-name
+failures:
+
+```turtly
+suppress:
+    output.nl(10 / 0);
+    output.nl("this still runs");
+output.nl("and so does this");
+```
+
+When a protected statement fails, that statement is abandoned and execution
+continues with the next statement in the block. A failing call statement does
+not run the call; a failing value expression does not print a partial value.
+Syntax errors and lexer errors are never hidden.
+
+`suppress();` on its own line marks the whole enclosing function as protected,
+or the whole main program when used at the top level. It may appear anywhere in
+the body, including after code that it protects.
+
+### One-line programs
+
+A semicolon separates statements. A line may contain any number of simple
+statements followed by at most one compound statement as the last item. The
+body of that compound statement is the rest of the line.
+
+```turtly
+let x = 1; if x == 1: output.nl("yes")
+```
+
+A one-line body may contain simple statements separated by semicolons, but it
+may not contain another compound statement on the same line. `elif` and `else`
+need their own lines. Functions are hoisted, so a call can appear before the
+function on the same line:
+
+```turtly
+output(f(3)); func f(a): return a * 2
+output.nl();
+```
+
+## 12. Built-in functions
+
+| Function | Arguments | Result |
+| --- | --- | --- |
+| `output(...)` | zero or more values | Writes displayed values separated by spaces |
+| `output.nl(...)` | zero or more values | Same as `output`, then a newline |
+| `input(prompt?)` | optional text prompt | Reads one line of text |
+| `len(value)` | text, path, dictionary, or range | Count as an `int` |
+| `str(value)` | any value | Displayed form as text |
+| `int(value)` | number or text | Whole number |
+| `float(value)` or `flt(value)` | number or text | Decimal number |
+| `bool(value)` or `boolean(value)` | any value | Boolean |
+| `abs(n)` | number | Absolute value, keeping its number type |
+| `floor(n)` | number | Largest whole number at or below `n`, as `int` |
+| `ceil(n)` | number | Smallest whole number at or above `n`, as `int` |
+| `sqrt(n)` | non-negative number | Square root as `float` |
+| `min(a, b)` | two numbers | Smaller number |
+| `max(a, b)` | two numbers | Larger number |
+| `range(start, stop)` | two whole numbers | Range value for `for` |
+| `round(n)` | number | Nearest whole number, as `int` |
+| `random(value)` | dictionary or text | One random item or character |
+| `random(a, b)` | two numbers | Random value between the bounds |
+
+`output` separates adjacent values with a single space. It adds no newline
+unless `output.nl` is used. Zero arguments produce no output for `output` and a
+single newline for `output.nl`. A single text argument is written exactly as
+given, including embedded newlines.
+
+`input()` writes its prompt, reads one line, and removes the line ending. At
+end of input it raises a friendly runtime error. The host may deny input
+permission, in which case input raises a friendly runtime error.
+
+`random(dictionary)` picks one item. `random(text)` picks one character.
+`random(a, b)` includes both whole-number bounds. If either bound is a decimal
+number, the result is a decimal number. The first bound must be no bigger than
+the second. Randomness uses a clock- and process-seeded generator built from the
+Rust standard library. It is suitable for games and examples, not for passwords
+or security tokens.
+
+## 13. Rounding
+
+`round(n)` rounds to the nearest whole number and returns an `int`. Exact halves
+round away from zero: `round(2.5)` is 3 and `round(-2.5)` is -3.
+
+A decimal mode can be written inside the parentheses:
+
+```turtly
+output.nl(round(52.1396[near:2]));
+output.nl(round(52.1396[cut:2]));
+output.nl(round(-52.1396[cut:2]));
+output.nl(round(0.29[cut:2]));
+```
+
+`near` rounds to the nearest value with that many decimal places. `cut` drops
+all digits after that decimal place, moving toward zero. `cut` keeps the
+shortest correct decimal representation, so `0.29[cut:2]` remains `0.29` and
+`2.00[cut:2]` displays as `2`. The decimal count must be a whole number from 0
+to 1000. `near` and `cut` are only valid in this position inside `round(...)`.
+
+## 14. Errors
+
+Lexer, parser, compiler, runtime, I/O, and usage errors use one friendly error
+type. A language error records its kind, line number, message, and source line.
+The displayed form starts with `Oops!` and includes the line and source text.
+Errors never expose Rust backtraces or internal panics.
+
+Compilation rejects unknown variables, unknown functions, wrong argument
+counts, invalid assignment targets, unknown methods, and break or continue
+outside loops. Runtime rejects type mismatches, division by zero, out-of-range
+indexes, missing values, exceeded limits, and host I/O failures.
+
+## 15. Limits
+
+- Maximum parser nesting: 400.
+- Maximum nested function calls: 1000.
+- Maximum dictionary items: 10,000,000.
+- Maximum text repetition result: 64 MiB.
+- Maximum rounding precision: 1000.
+- Maximum arguments to `output` or `output.nl`: 255.
+
+Limits produce friendly errors, not aborts.
+
+## 16. Execution model
+
+A program is lexed to tokens, parsed to an abstract syntax tree, compiled to
+bytecode, and executed by the virtual machine. The VM uses a value stack,
+heap-allocated frames for function calls, and superinstructions for common
+sequences. It does not walk the syntax tree and does not use Rust recursion to
+execute Turtly calls.
+
+All program output, input prompts, and suppressed-error reporting go through
+the `Host` trait. The VM itself has no direct terminal or filesystem access.
+
+## 17. Worked example
+
+```turtly
+func fibonacci(n):
+    if n < 2:
+        return n;
+    return fibonacci(n - 1) + fibonacci(n - 2);
+
+dict results = [];
+for i in range(0, 10):
+    results.add(fibonacci(i));
+
+output.nl("First ten Fibonacci numbers:");
+output.nl(results);
+output.nl("Rounded: " + round(3.14159[near:2]));
+```

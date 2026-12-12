@@ -1,0 +1,485 @@
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::fmt;
+use std::rc::Rc;
+
+pub type DictRef = Rc<RefCell<Vec<Value>>>;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Number {
+    Int(i64),
+    Float(f64),
+}
+
+impl Number {
+    pub fn is_int(self) -> bool {
+        matches!(self, Number::Int(_))
+    }
+
+    pub fn as_f64(self) -> f64 {
+        match self {
+            Number::Int(n) => n as f64,
+            Number::Float(n) => n,
+        }
+    }
+
+    pub fn as_i64(self) -> Option<i64> {
+        match self {
+            Number::Int(n) => Some(n),
+            Number::Float(n) => {
+                if n.is_finite()
+                    && n.fract() == 0.0
+                    && n >= i64::MIN as f64
+                    && n < 9_223_372_036_854_775_808.0
+                {
+                    Some(n as i64)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    pub fn checked_neg(self) -> Option<Number> {
+        match self {
+            Number::Int(n) => n.checked_neg().map(Number::Int),
+            Number::Float(n) => Some(Number::Float(-n)),
+        }
+    }
+
+    pub fn checked_add(self, other: Number) -> Option<Number> {
+        match (self, other) {
+            (Number::Int(a), Number::Int(b)) => a.checked_add(b).map(Number::Int),
+            (a, b) => finite_float(a.as_f64() + b.as_f64()),
+        }
+    }
+
+    pub fn checked_sub(self, other: Number) -> Option<Number> {
+        match (self, other) {
+            (Number::Int(a), Number::Int(b)) => a.checked_sub(b).map(Number::Int),
+            (a, b) => finite_float(a.as_f64() - b.as_f64()),
+        }
+    }
+
+    pub fn checked_mul(self, other: Number) -> Option<Number> {
+        match (self, other) {
+            (Number::Int(a), Number::Int(b)) => a.checked_mul(b).map(Number::Int),
+            (a, b) => finite_float(a.as_f64() * b.as_f64()),
+        }
+    }
+
+    pub fn checked_div(self, other: Number) -> Option<Number> {
+        let denominator = other.as_f64();
+        if denominator == 0.0 {
+            return None;
+        }
+        finite_float(self.as_f64() / denominator)
+    }
+
+    pub fn checked_floor_div(self, other: Number) -> Option<Number> {
+        match (self, other) {
+            (Number::Int(a), Number::Int(b)) => {
+                if b == 0 || (a == i64::MIN && b == -1) {
+                    None
+                } else {
+                    Some(Number::Int(a.div_euclid(b)))
+                }
+            }
+            (a, b) => {
+                let denominator = b.as_f64();
+                if denominator == 0.0 {
+                    return None;
+                }
+                finite_float((a.as_f64() / denominator).floor())
+            }
+        }
+    }
+
+    pub fn checked_mod(self, other: Number) -> Option<Number> {
+        match (self, other) {
+            (Number::Int(a), Number::Int(b)) => {
+                if b == 0 {
+                    return None;
+                }
+                if b == -1 {
+                    return Some(Number::Int(0));
+                }
+                let mut result = a % b;
+                if result != 0 && (result < 0) != (b < 0) {
+                    result = result.checked_add(b)?;
+                }
+                Some(Number::Int(result))
+            }
+            (a, b) => {
+                let denominator = b.as_f64();
+                if denominator == 0.0 {
+                    return None;
+                }
+                let left = a.as_f64();
+                let mut result = left % denominator;
+                if result != 0.0 && (result < 0.0) != (denominator < 0.0) {
+                    result += denominator;
+                }
+                finite_float(result)
+            }
+        }
+    }
+
+    pub fn checked_pow(self, other: Number) -> Option<Number> {
+        match (self, other) {
+            (Number::Int(a), Number::Int(b)) if b >= 0 => {
+                let exponent = u32::try_from(b).ok()?;
+                a.checked_pow(exponent).map(Number::Int)
+            }
+            (a, b) => {
+                let result = a.as_f64().powf(b.as_f64());
+                if result.is_nan() || !result.is_finite() {
+                    None
+                } else {
+                    Some(Number::Float(result))
+                }
+            }
+        }
+    }
+
+    pub fn equals(self, other: Number) -> bool {
+        match (self, other) {
+            (Number::Int(a), Number::Int(b)) => a == b,
+            (Number::Float(a), Number::Float(b)) => a == b,
+            (Number::Int(a), Number::Float(b)) => compare_int_float(a, b) == Some(Ordering::Equal),
+            (Number::Float(a), Number::Int(b)) => compare_int_float(b, a) == Some(Ordering::Equal),
+        }
+    }
+
+    pub fn compare(self, other: Number) -> Option<Ordering> {
+        match (self, other) {
+            (Number::Int(a), Number::Int(b)) => Some(a.cmp(&b)),
+            (Number::Float(a), Number::Float(b)) => a.partial_cmp(&b),
+            (Number::Int(a), Number::Float(b)) => compare_int_float(a, b),
+            (Number::Float(a), Number::Int(b)) => compare_int_float(b, a).map(Ordering::reverse),
+        }
+    }
+
+    pub fn text(self) -> String {
+        match self {
+            Number::Int(n) => n.to_string(),
+            Number::Float(n) => number_text(n),
+        }
+    }
+
+    pub fn truthy(self) -> bool {
+        match self {
+            Number::Int(n) => n != 0,
+            Number::Float(n) => n != 0.0,
+        }
+    }
+}
+
+fn finite_float(value: f64) -> Option<Number> {
+    if value.is_finite() {
+        Some(Number::Float(value))
+    } else {
+        None
+    }
+}
+
+fn compare_int_float(integer: i64, decimal: f64) -> Option<Ordering> {
+    if decimal.is_nan() {
+        return None;
+    }
+    let upper = 9_223_372_036_854_775_808.0;
+    if decimal >= upper {
+        return Some(Ordering::Less);
+    }
+    if decimal < i64::MIN as f64 {
+        return Some(Ordering::Greater);
+    }
+    let rounded = integer as f64;
+    match rounded.partial_cmp(&decimal)? {
+        Ordering::Less => Some(Ordering::Less),
+        Ordering::Greater => Some(Ordering::Greater),
+        Ordering::Equal => {
+            if decimal.fract() == 0.0 {
+                Some((decimal as i64).cmp(&integer))
+            } else if decimal > 0.0 {
+                Some(Ordering::Less)
+            } else {
+                Some(Ordering::Greater)
+            }
+        }
+    }
+}
+
+impl PartialEq for Number {
+    fn eq(&self, other: &Self) -> bool {
+        self.equals(*other)
+    }
+}
+
+#[derive(Clone)]
+pub enum Value {
+    Uninit,
+    Null,
+    Number(Number),
+    Bool(bool),
+    Text(Rc<str>),
+    Path(Rc<str>),
+    Dict(DictRef),
+
+    Range { start: i64, stop: i64 },
+
+    Iterator(Rc<RefCell<IterValue>>),
+}
+
+#[derive(Debug, Clone)]
+pub enum IterValue {
+    Range { next: i64, stop: i64 },
+    Dict { items: DictRef, index: usize },
+    Text { chars: Vec<char>, index: usize },
+}
+
+impl Value {
+    pub fn text(s: impl Into<String>) -> Self {
+        Value::Text(Rc::from(s.into()))
+    }
+
+    pub fn path(s: impl Into<String>) -> Self {
+        Value::Path(Rc::from(s.into()))
+    }
+
+    pub fn dict(items: Vec<Value>) -> Self {
+        Value::Dict(Rc::new(RefCell::new(items)))
+    }
+
+    pub fn int(n: i64) -> Self {
+        Value::Number(Number::Int(n))
+    }
+
+    pub fn float(n: f64) -> Self {
+        Value::Number(Number::Float(n))
+    }
+
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Value::Uninit => "nothing yet",
+            Value::Null => "null",
+            Value::Number(Number::Int(_)) => "whole number",
+            Value::Number(Number::Float(_)) => "decimal number",
+            Value::Bool(_) => "boolean",
+            Value::Text(_) => "text",
+            Value::Path(_) => "path",
+            Value::Dict(_) => "dictionary",
+            Value::Range { .. } => "range",
+            Value::Iterator(_) => "loop",
+        }
+    }
+
+    pub fn truthy(&self) -> Result<bool, String> {
+        match self {
+            Value::Uninit => Err("uninitialised value".to_string()),
+            Value::Null => Ok(false),
+            Value::Bool(b) => Ok(*b),
+            Value::Number(n) => Ok(n.truthy()),
+            Value::Text(s) | Value::Path(s) => Ok(!s.is_empty()),
+            Value::Dict(d) => Ok(!d.borrow().is_empty()),
+            Value::Range { start, stop } => Ok(start < stop),
+            Value::Iterator(_) => Ok(true),
+        }
+    }
+
+    pub fn display(&self) -> String {
+        match self {
+            Value::Uninit => "<uninitialised>".to_string(),
+            Value::Null => "null".to_string(),
+            Value::Number(n) => n.text(),
+            Value::Bool(b) => b.to_string(),
+            Value::Text(s) | Value::Path(s) => s.to_string(),
+            Value::Dict(items) => {
+                let borrowed = match items.try_borrow() {
+                    Ok(v) => v,
+                    Err(_) => return "[...]".to_string(),
+                };
+                let mut out = String::from("[");
+                for (i, value) in borrowed.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str(", ");
+                    }
+                    out.push_str(&value.display());
+                }
+                out.push(']');
+                out
+            }
+            Value::Range { start, stop } => format!("range({start}, {stop})"),
+            Value::Iterator(_) => "<loop>".to_string(),
+        }
+    }
+
+    pub fn equals(&self, other: &Value) -> bool {
+        match (self, other) {
+            (Value::Null, Value::Null) => true,
+            (Value::Number(a), Value::Number(b)) => a.equals(*b),
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Text(a), Value::Text(b)) => a == b,
+            (Value::Path(a), Value::Path(b)) => a == b,
+            (Value::Dict(a), Value::Dict(b)) => {
+                if Rc::ptr_eq(a, b) {
+                    return true;
+                }
+                let (a, b) = match (a.try_borrow(), b.try_borrow()) {
+                    (Ok(a), Ok(b)) => (a, b),
+                    _ => return false,
+                };
+                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.equals(y))
+            }
+            (Value::Range { start: a, stop: b }, Value::Range { start: c, stop: d }) => {
+                a == c && b == d
+            }
+            (Value::Iterator(a), Value::Iterator(b)) => Rc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    pub fn is_number(&self) -> bool {
+        matches!(self, Value::Number(_))
+    }
+
+    pub fn as_number(&self) -> Option<Number> {
+        match self {
+            Value::Number(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    pub fn as_text(&self) -> Option<&str> {
+        match self {
+            Value::Text(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn is_texty(&self) -> bool {
+        matches!(self, Value::Text(_) | Value::Path(_) | Value::Dict(_))
+    }
+}
+
+pub fn number_text(n: f64) -> String {
+    if n == 0.0 {
+        return "0".to_string();
+    }
+    format!("{n}")
+}
+
+impl fmt::Debug for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.display())
+    }
+}
+
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        self.equals(other)
+    }
+}
+
+pub fn normalize_path(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut last_slash = false;
+    for ch in input.chars() {
+        let ch = if ch == '\\' { '/' } else { ch };
+        if ch == '/' {
+            if last_slash {
+                continue;
+            }
+            last_slash = true;
+        } else {
+            last_slash = false;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whole_numbers_have_no_decimal() {
+        assert_eq!(Value::int(3).display(), "3");
+        assert_eq!(Value::float(3.5).display(), "3.5");
+        assert_eq!(Value::float(-0.0).display(), "0");
+        assert_eq!(Value::float(3.0).display(), "3");
+    }
+
+    #[test]
+    fn int_and_float_compare_by_value() {
+        assert!(Value::int(3).equals(&Value::float(3.0)));
+        assert!(!Value::int(3).equals(&Value::float(3.5)));
+        assert!(!Value::Number(Number::Int(9_007_199_254_740_993))
+            .equals(&Value::float(9_007_199_254_740_992.0)));
+    }
+
+    #[test]
+    fn arithmetic_keeps_whole_results_whole() {
+        let a = Number::Int(2);
+        let b = Number::Int(3);
+        assert!(matches!(a.checked_add(b), Some(Number::Int(5))));
+        assert!(matches!(a.checked_div(b), Some(Number::Float(v)) if v == 2.0 / 3.0));
+        assert!(matches!(
+            Number::Int(7).checked_floor_div(Number::Int(2)),
+            Some(Number::Int(3))
+        ));
+        assert!(matches!(
+            Number::Int(-7).checked_floor_div(Number::Int(2)),
+            Some(Number::Int(-4))
+        ));
+        assert!(matches!(
+            Number::Int(-7).checked_mod(Number::Int(3)),
+            Some(Number::Int(2))
+        ));
+        assert!(matches!(
+            Number::Int(2).checked_pow(Number::Int(3)),
+            Some(Number::Int(8))
+        ));
+    }
+
+    #[test]
+    fn int_overflow_is_detected() {
+        assert!(Number::Int(i64::MAX).checked_add(Number::Int(1)).is_none());
+        assert!(Number::Int(i64::MIN).checked_neg().is_none());
+    }
+
+    #[test]
+    fn dictionary_display_has_no_quotes() {
+        let v = Value::dict(vec![
+            Value::text("apple"),
+            Value::text("grape"),
+            Value::text("50 Calories"),
+            Value::int(20),
+        ]);
+        assert_eq!(v.display(), "[apple, grape, 50 Calories, 20]");
+    }
+
+    #[test]
+    fn paths_are_not_text() {
+        assert!(!Value::path("a/b").equals(&Value::text("a/b")));
+    }
+
+    #[test]
+    fn normalizes_paths() {
+        assert_eq!(
+            normalize_path("~\\game\\\\assets\\Logo.ico"),
+            "~/game/assets/Logo.ico"
+        );
+        assert_eq!(normalize_path("/usr/local//bin"), "/usr/local/bin");
+    }
+
+    #[test]
+    fn truthiness_matches_python_shape() {
+        assert!(!Value::Null.truthy().unwrap());
+        assert!(!Value::int(0).truthy().unwrap());
+        assert!(!Value::text("").truthy().unwrap());
+        assert!(!Value::dict(vec![]).truthy().unwrap());
+        assert!(Value::int(-1).truthy().unwrap());
+    }
+}

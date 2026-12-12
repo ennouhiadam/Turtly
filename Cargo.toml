@@ -1,0 +1,31 @@
+[package]
+name = "turtly"
+version = "0.1.0"
+edition = "2021"
+authors = ["Turtly contributors"]
+description = "Turtly: a friendly language for desktop apps and 2D games"
+license = "MIT"
+rust-version = "1.82"
+
+[lib]
+name = "turtly"
+path = "src/lib.rs"
+
+[[bin]]
+name = "turtly"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+
+[profile.bench]
+inherits = "release"
+debug = true
+strip = false
+
+[dependencies]

@@ -1,0 +1,135 @@
+{
+  "name": "turtly",
+  "displayName": "Turtly",
+  "description": "Turtly language support with syntax highlighting, snippets, file icons, and Run and Check commands.",
+  "version": "0.1.1",
+  "publisher": "ennouhiadam",
+  "license": "MIT",
+  "icon": "./assets/icon.png",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "turtly",
+    "trtl",
+    "language"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:turtly",
+    "onCommand:turtly.runFile",
+    "onCommand:turtly.checkFile"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "turtly",
+        "aliases": [
+          "Turtly",
+          "turtly"
+        ],
+        "extensions": [
+          ".trtl"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./assets/file-icon.png",
+          "dark": "./assets/file-icon.png"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "turtly",
+        "scopeName": "source.turtly",
+        "path": "./syntaxes/turtly.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "turtly",
+        "path": "./snippets/turtly.json"
+      }
+    ],
+    "fileIconThemes": [
+      {
+        "id": "turtly-icons",
+        "label": "Turtly Icons",
+        "path": "./fileicons/turtly-icon-theme.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "turtly.runFile",
+        "title": "Turtly: Run Current File",
+        "category": "Turtly",
+        "icon": "$(play)"
+      },
+      {
+        "command": "turtly.checkFile",
+        "title": "Turtly: Check Current File",
+        "category": "Turtly",
+        "icon": "$(check)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "turtly.runFile",
+          "when": "resourceLangId == turtly",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "turtly.runFile",
+          "when": "resourceLangId == turtly",
+          "group": "turtly"
+        },
+        {
+          "command": "turtly.checkFile",
+          "when": "resourceLangId == turtly",
+          "group": "turtly"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "turtly.runFile",
+          "when": "resourceExtname == .trtl",
+          "group": "turtly"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "turtly.runFile",
+          "when": "editorLangId == turtly"
+        },
+        {
+          "command": "turtly.checkFile",
+          "when": "editorLangId == turtly"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Turtly",
+      "properties": {
+        "turtly.executablePath": {
+          "type": "string",
+          "default": "turtly",
+          "description": "Path to the turtly executable. Leave as turtly to search common install locations, or set an absolute path."
+        },
+        "turtly.showSuppressed": {
+          "type": "boolean",
+          "default": false,
+          "description": "Pass --show-suppressed when running or checking a file."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "package": "python3 build_vsix.py"
+  }
+}
