@@ -69,6 +69,30 @@
     ],
     "description": "Declare a dictionary."
   },
+  "Keyed dictionary": {
+    "prefix": "dictkeyed",
+    "body": [
+      "dict ${1:scores} = [\"${2:key}\": ${3:value}];",
+      "$0"
+    ],
+    "description": "Declare a keyed dictionary."
+  },
+  "Constant": {
+    "prefix": "const",
+    "body": [
+      "const ${1:NAME} = ${2:value};",
+      "$0"
+    ],
+    "description": "Declare a read-only constant."
+  },
+  "Constant dictionary": {
+    "prefix": "constdict",
+    "body": [
+      "const dict ${1:CONFIG} = [\"${2:key}\": ${3:value}];",
+      "$0"
+    ],
+    "description": "Declare a deeply read-only constant dictionary."
+  },
   "Path": {
     "prefix": "path",
     "body": [

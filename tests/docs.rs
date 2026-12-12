@@ -9,11 +9,11 @@ use turtly::{compile, Error};
 fn every_documentation_turtly_block_compiles_and_runs() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = vec![
-        root.join("README.md"),
-        root.join("DOCUMENTATION.md"),
-        root.join("Tutorial.md"),
-        root.join("bench/README.md"),
-        root.join("bench/RESULTS.md"),
+        root.join("readme.md"),
+        root.join("documentation.md"),
+        root.join("tutorial.md"),
+        root.join("bench/readme.md"),
+        root.join("bench/results.md"),
     ];
     let docs = root.join("docs");
     let mut doc_files: Vec<PathBuf> = fs::read_dir(&docs)

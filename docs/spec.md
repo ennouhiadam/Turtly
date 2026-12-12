@@ -1,6 +1,6 @@
 # Turtly language specification
 
-This document describes Turtly v0.1.0 as implemented by this repository. It is
+This document describes Turtly v26.50 as implemented by this repository. It is
 the source of truth for language behaviour and for the integration tests in
 `tests/language.rs`.
 
@@ -15,7 +15,7 @@ the source of truth for language behaviour and for the integration tests in
 7. [Methods](#7-methods)
 8. [Casts](#8-casts)
 9. [Operators](#9-operators)
-10. [Variables, scope, and global](#10-variables-scope-and-global)
+10. [Variables, constants, scope, and global](#10-variables-constants-scope-and-global)
 11. [Statements](#11-statements)
 12. [Built-in functions](#12-built-in-functions)
 13. [Rounding](#13-rounding)
@@ -124,10 +124,10 @@ Arithmetic follows these rules:
 A name starts with a Unicode alphabetic character or an underscore. It
 continues with Unicode alphanumeric characters or underscores.
 
-Hard keywords cannot be used as names: `let`, `path`, `dict`, `if`, `elif`,
-`else`, `while`, `for`, `in`, `func`, `return`, `break`, `continue`, `pass`,
-`stop`, `suppress`, `and`, `or`, `not`, `global`, and `null`. `true` and
-`false` are also reserved, and are accepted in any letter case.
+Hard keywords cannot be used as names: `let`, `path`, `dict`, `const`, `if`,
+`elif`, `else`, `while`, `for`, `in`, `func`, `return`, `break`, `continue`,
+`pass`, `stop`, `suppress`, `and`, `or`, `not`, `global`, and `null`. `true`
+and `false` are also reserved, and are accepted in any letter case.
 
 `match` and `case` are soft keywords. They start a match block only at the start
 of a statement and only in the shapes described below. They are still legal
@@ -159,14 +159,30 @@ Turtly has these value types:
 A variable that has been declared but not assigned yet is uninitialised.
 Reading it is a runtime error.
 
-Dictionaries are written with square brackets and hold any values. Dictionary
-names are plain names, with no `dict.` prefix:
+Dictionaries are written with square brackets and hold any values. There are two
+literal shapes: positional dictionaries list values, and keyed dictionaries pair
+each key with a value using `key: value`. Dictionary names are plain names, with
+no `dict.` prefix:
 
 ```turtly
 dict fruits = ["apple", "grape", 50 + " Calories", null];
+dict scores = ["alice": 95, "bob": 87];
 dict nested = [1, ["two", 3], true];
 output.nl(fruits);
+output.nl(scores);
 output.nl(nested);
+```
+
+A literal must use one shape or the other, never both. Keys may be any value, so
+text keys, number keys, and mixed keys are all allowed. Equal keys keep their
+first position, and assigning an existing key updates that entry:
+
+```turtly
+dict scores = ["alice": 95, "bob": 87];
+scores["charlie"] = 92;
+scores["alice"] = 100;
+output.nl(scores["alice"]);
+output.nl(scores["charlie"]);
 ```
 
 The `dict` keyword declares the name. After that, use the name by itself to
@@ -174,9 +190,9 @@ read the collection, index it, update an item, add an item, or remove an item. A
 dictionary declaration requires a `[ ]` literal on the right side. The old
 dotted form `dict.fruits` is a friendly error.
 
-Indexes start at 0. Negative indexes count from the end. Reading or writing an
-out-of-range position is a friendly runtime error. Indexes must be whole
-numbers.
+Positional indexes start at 0. Negative indexes count from the end. Reading or
+writing an out-of-range position is a friendly runtime error. Indexes for a
+positional dictionary must be whole numbers.
 
 ```turtly
 dict fruits = ["apple", "grape"];
@@ -187,9 +203,19 @@ output.nl(fruits[0]);
 output.nl(fruits[-1]);
 ```
 
-`add(value)` appends one value. `remove(position)` removes one value. Both
-change the dictionary in place. There is no tuple type, no set type, and no
+For a keyed dictionary, reading with a missing key and removing a missing key
+are friendly runtime errors. Writing a missing key inserts a new entry at the
+end. `add(value)` appends one value and works only on positional dictionaries;
+keyed dictionaries use `dictionary[key] = value;`. `remove(position)` removes a
+positional entry, while `remove(key)` removes a keyed entry. All mutation
+changes the dictionary in place. There is no tuple type, no set type, and no
 brace-literal collection syntax.
+
+Iterating a positional dictionary yields its values. Iterating a keyed
+dictionary yields its keys. Two keyed dictionaries are equal when they contain
+the same key-value pairs, regardless of insertion order. A positional
+dictionary displays as `[value, value]`; a keyed dictionary displays as
+`[key: value, key: value]`.
 
 A path value comes from `path name = expression;`. The right side must produce
 text. Backslashes become forward slashes, and repeated slashes collapse to one.
@@ -209,15 +235,15 @@ and never change the original value:
 | Method | Works on | Result |
 | --- | --- | --- |
 | `len()` | text, path, dictionary, range | Character count, item count, or value count |
-| `contains(item)` | text or dictionary | `true` when the text contains a piece, or the dictionary has the item |
+| `contains(item)` | text or dictionary | `true` when the text contains a piece, the dictionary has the value at a position, or the keyed dictionary has the key |
 | `cap()` | text | First character uppercase, remaining characters lowercase |
 | `caps()` | text | The first letter of each word uppercase |
 | `up()` | text | All characters uppercase |
 | `low()` | text | All characters lowercase |
-| `count(item)` | text or dictionary | Number of non-overlapping matches, or matching items |
-| `find(item)` | text or dictionary | Character position of the first match, or `-1` |
-| `add(item)` | dictionary | Appends one item and changes the dictionary |
-| `remove(position)` | dictionary | Removes one item and changes the dictionary |
+| `count(item)` | text or dictionary | Number of non-overlapping matches, matching values, or matching keys |
+| `find(item)` | text or dictionary | Character position of the first match, value position, or key position, or `-1` |
+| `add(item)` | positional dictionary | Appends one item and changes the dictionary |
+| `remove(item)` | dictionary | Removes one positional item or one keyed entry and changes the dictionary |
 
 ```turtly
 output.nl("hello world".cap());
@@ -281,15 +307,18 @@ fractional exponent. Arithmetic results must be finite.
 other is a non-negative whole number. Text repetition may not exceed 64 MiB.
 
 `==` compares values. Numbers compare by numeric value across `int` and
-`float`; dictionaries compare deeply. Other different types are unequal.
-`!=` is not-equal. A single `=` is only valid in `let` and in a named argument.
-Writing `=` in a condition is a friendly error that asks for `==`.
+`float`; dictionaries compare deeply, and keyed dictionaries compare by
+key-value pairs regardless of insertion order. Other different types are
+unequal. `!=` is not-equal. A single `=` is only valid in a `let` or `const`
+declaration and in a named argument. Writing `=` in a condition is a friendly
+error that asks for `==`.
 
 Ordering comparisons work only between two numbers, two text values, or two
 paths.
 
-`in` tests whether a value is an item in a dictionary, or whether a piece of
-text appears inside text. `not in` is its negation.
+`in` tests whether a value is an item in a positional dictionary, whether a key
+exists in a keyed dictionary, or whether a piece of text appears inside text.
+`not in` is its negation.
 
 `and` and `or` return one of their operands and short-circuit. Their truthiness
 rules are:
@@ -300,10 +329,27 @@ rules are:
 - empty text, empty path, and empty dictionary are false.
 - everything else is true.
 
-## 10. Variables, scope, and global
+## 10. Variables, constants, scope, and global
 
 `let name = value;` declares or updates a variable. At the top level, the name
 is a global.
+
+`const name = value;` declares a read-only constant. The right side can be any
+expression. A constant cannot be reassigned with `let`, a shortcut assignment,
+or another `const` declaration, and a local or parameter cannot hide it:
+
+```turtly
+const PI = 3.14159;
+const dict CONFIG = ["debug": true, "retries": 3];
+output.nl(PI);
+output.nl(CONFIG["retries"]);
+```
+
+`const dict name = [ ];` requires a `[ ]` literal on the right side. A plain
+`const` may also hold a dictionary. Every dictionary reachable from a constant
+is deeply read-only, including dictionaries reached through nested items and
+other names that refer to the same dictionary. Changing any of them is a
+friendly runtime error. A constant inside a function is local to that function.
 
 Inside a function, `let name = value;` makes a local variable, even when a
 global with the same name exists. A local hides the global for the rest of the
@@ -347,11 +393,13 @@ output.nl(score);
 ```
 
 Only a dictionary item can be changed with a bare `=` after an index:
-`fruits[0] = "melon";`. To change an ordinary variable, use `let`.
+`fruits[0] = "melon";`. To change an ordinary variable, use `let`. Constants
+cannot be changed after they are declared.
 
 `path name = value;` declares a path variable. The value must be text. A path
 variable can be updated with another `path name = value;` declaration. `path`
-and `dict` names cannot be updated with `let`.
+and `dict` names cannot be updated with `let`. A `const` declaration cannot
+declare a `path`, and a path cannot be made constant.
 
 ## 11. Statements
 
@@ -512,6 +560,7 @@ output.nl();
 | `max(a, b)` | two numbers | Larger number |
 | `range(start, stop)` | two whole numbers | Range value for `for` |
 | `round(n)` | number | Nearest whole number, as `int` |
+| `sleep(seconds)` | non-negative number | Pauses the program, then produces `null` |
 | `random(value)` | dictionary or text | One random item or character |
 | `random(a, b)` | two numbers | Random value between the bounds |
 
@@ -524,12 +573,19 @@ given, including embedded newlines.
 end of input it raises a friendly runtime error. The host may deny input
 permission, in which case input raises a friendly runtime error.
 
-`random(dictionary)` picks one item. `random(text)` picks one character.
+`random(dictionary)` picks one value from a positional dictionary or one
+key-value value from a keyed dictionary. `random(text)` picks one character.
 `random(a, b)` includes both whole-number bounds. If either bound is a decimal
 number, the result is a decimal number. The first bound must be no bigger than
 the second. Randomness uses a clock- and process-seeded generator built from the
 Rust standard library. It is suitable for games and examples, not for passwords
 or security tokens.
+
+`sleep(seconds)` blocks the program for that many seconds, including fractional
+seconds, and produces `null`. It rejects negative, non-finite, and overflowing
+durations with friendly runtime errors. Sleeping does not release the terminal,
+so it is meant for short pauses and animation-like output, not long waits in an
+interactive program.
 
 ## 13. Rounding
 

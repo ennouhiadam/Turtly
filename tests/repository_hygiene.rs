@@ -26,6 +26,18 @@ fn repository_contains_no_comments() {
 }
 
 #[test]
+fn markdown_filenames_are_lowercase() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut errors = Vec::new();
+    collect_uppercase_markdown(root, root, &mut errors);
+    assert!(
+        errors.is_empty(),
+        "markdown filenames must be lowercase:\n{}",
+        errors.join("\n")
+    );
+}
+
+#[test]
 fn history_has_no_sensitive_data() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     if !root.join(".git").exists() {
@@ -84,6 +96,34 @@ fn history_has_no_sensitive_data() {
             allowed,
             "history contains an email address that is not a project address"
         );
+    }
+}
+
+fn collect_uppercase_markdown(root: &Path, dir: &Path, errors: &mut Vec<String>) {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if path.is_dir() {
+            if matches!(name, ".git" | "target" | "dist" | "squashfs-root" | "tmp") {
+                continue;
+            }
+            collect_uppercase_markdown(root, &path, errors);
+            continue;
+        }
+        if path.extension().and_then(|extension| extension.to_str()) != Some("md") {
+            continue;
+        }
+        if name != name.to_lowercase() {
+            let relative = path.strip_prefix(root).unwrap_or(&path);
+            errors.push(relative.display().to_string());
+        }
     }
 }
 

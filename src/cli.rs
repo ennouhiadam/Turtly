@@ -14,6 +14,10 @@ use crate::vm::{RunConfig, Vm};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+pub fn version_text() -> String {
+    VERSION.strip_suffix(".0").unwrap_or(VERSION).to_string()
+}
+
 pub fn entry() -> i32 {
     let args: Vec<String> = env::args().skip(1).collect();
     match dispatch(&args) {
@@ -45,7 +49,7 @@ fn dispatch(args: &[String]) -> Result<i32, String> {
             Ok(0)
         }
         "--version" | "-V" | "version" => {
-            println!("turtly {VERSION}");
+            println!("turtly {}", version_text());
             Ok(0)
         }
         "run" => run_command(&args[1..]),
@@ -566,7 +570,7 @@ fn read_source(path: &Path) -> Result<String, String> {
 
 fn print_help() {
     println!(
-        "Turtly {VERSION} — friendly programs for desktop apps and 2D games\n\
+        "Turtly {} — friendly programs for desktop apps and 2D games\n\
          \n\
          Usage:\n\
            turtly run <file.trtl> [--show-suppressed]\n\
@@ -582,6 +586,7 @@ fn print_help() {
          exported app runs on its own. Use --no-input to remove the input\n\
          permission. RPM export needs nfpm; AppImage export needs mksquashfs.\n\
          macOS app exports are ad-hoc signed by default; use --sign identity\n\
-         to choose a Developer ID. Set TURTLY_SHOW_SUPPRESSED=1 to see caught errors."
+         to choose a Developer ID. Set TURTLY_SHOW_SUPPRESSED=1 to see caught errors.",
+        version_text()
     );
 }

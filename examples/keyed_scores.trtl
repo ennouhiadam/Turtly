@@ -1,0 +1,13 @@
+const APP_NAME = "Scoreboard";
+
+dict scores = ["alice": 95, "bob": 87];
+scores["carol"] = 92;
+
+output.nl(APP_NAME);
+for name in scores:
+    output.nl(name + ": " + scores[name]);
+
+let total = 0;
+for name in scores:
+    let total += scores[name];
+output.nl("Average: " + total / len(scores));

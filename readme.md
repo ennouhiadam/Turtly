@@ -14,7 +14,9 @@ shows the source that caused it.
 
 - Clean indentation-based syntax with semicolons and paired `//` comments.
 - `int` and `float` number types with clear division and rounding rules.
-- One collection type, the dictionary, written with `[ ]`.
+- One collection type, the dictionary, with positional values and keyed
+  `key: value` entries.
+- `const` bindings, including deeply read-only constant dictionaries.
 - Functions with defaults and named arguments, recursion, loops, and `match`.
 - Friendly compile-time and runtime errors with source lines.
 - A bytecode VM with no tree walking and no Rust recursion for Turtly calls.
@@ -84,6 +86,9 @@ output.nl(greet("Turtly"));
 dict fruits = ["apple", "grape", "melon"];
 for fruit in fruits:
     output.nl(fruit);
+
+const dict scores = ["Turtly": 10, "you": 9];
+output.nl(scores["Turtly"]);
 
 let total = 0;
 let number = 0;
@@ -156,23 +161,23 @@ turtly export examples/hello.trtl --format deb
 Use `--name`, `--version`, `--icon`, and `--file-icon` to customise an export.
 `--no-input` removes the `input` permission. On macOS, app exports are ad-hoc
 signed by default; `--sign identity` chooses a Developer ID for app exports.
-See [DOCUMENTATION.md](DOCUMENTATION.md) for every format and option.
+See [documentation.md](documentation.md) for every format and option.
 
 ## Documentation
 
-- [Tutorial.md](Tutorial.md) teaches the language from the beginning.
-- [docs/SPEC.md](docs/SPEC.md) is the complete language specification.
-- [DOCUMENTATION.md](DOCUMENTATION.md) covers the CLI, Rust API, packaging, and
+- [tutorial.md](tutorial.md) teaches the language from the beginning.
+- [docs/spec.md](docs/spec.md) is the complete language specification.
+- [documentation.md](documentation.md) covers the CLI, Rust API, packaging, and
   repository layout.
-- [docs/SAFETY.md](docs/SAFETY.md) explains permissions and the host boundary.
-- [docs/DECISIONS.md](docs/DECISIONS.md) records design decisions.
-- [docs/APP_SYNTAX.md](docs/APP_SYNTAX.md) is the reference design for the app
+- [docs/safety.md](docs/safety.md) explains permissions and the host boundary.
+- [docs/decisions.md](docs/decisions.md) records design decisions.
+- [docs/app_syntax.md](docs/app_syntax.md) is the reference design for the app
   layer and local save data.
-- [docs/ICONS.md](docs/ICONS.md) lists the icon identifiers used by the app
+- [docs/icons.md](docs/icons.md) lists the icon identifiers used by the app
   layer.
-- [bench/README.md](bench/README.md) explains the benchmark method, and
-  [bench/RESULTS.md](bench/RESULTS.md) reports measured results.
-- [TRADEMARKS.md](TRADEMARKS.md) explains use of the Turtly name and logos.
+- [bench/readme.md](bench/readme.md) explains the benchmark method, and
+  [bench/results.md](bench/results.md) reports measured results.
+- [trademarks.md](trademarks.md) explains use of the Turtly name and logos.
 
 ## Editor support
 
@@ -183,14 +188,14 @@ VSCodium. Build the VSIX with:
 ```sh
 cd editors/vscode
 python3 build_vsix.py
-code --install-extension dist/turtly-0.1.1.vsix
+code --install-extension dist/turtly-0.1.2.vsix
 ```
 
-For VSCodium, use `codium --install-extension dist/turtly-0.1.1.vsix`. When
+For VSCodium, use `codium --install-extension dist/turtly-0.1.2.vsix`. When
 VSCodium is installed from Flatpak, use:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.1.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.2.vsix
 ```
 
 ## Build and test
@@ -211,7 +216,7 @@ is not installed.
 
 Turtly is measured against CPython, Lua, QuickJS, and Node.js on the same
 machine, with process startup included. The complete method, environment, and
-results are in [bench/RESULTS.md](bench/RESULTS.md).
+results are in [bench/results.md](bench/results.md).
 
 ## Platform support
 
@@ -224,4 +229,4 @@ portable ZIP and a per-user registry helper for `.trtl` association.
 
 The source code, documentation, examples, and packaging scripts are MIT
 licensed. The Turtly name and logos are brand assets; see
-[TRADEMARKS.md](TRADEMARKS.md).
+[trademarks.md](trademarks.md).

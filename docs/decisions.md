@@ -92,7 +92,7 @@ name is used directly for reading, indexing, adding, and removing.
 
 Database features are not part of Turtly. A database may become a separate
 product later. Turtly keeps only the app-scoped local save design described in
-`docs/APP_SYNTAX.md`.
+`docs/app_syntax.md`.
 
 ## 9. No comments in committed source
 
@@ -245,8 +245,8 @@ interpreter; Node.js is a JIT runtime. JIT results are reported in their own
 table and never averaged with interpreter results.
 
 Measurements are medians of seven runs after one warm-up. The machine,
-versions, commands, ranges, and dates are recorded in `bench/README.md` and
-`bench/RESULTS.md`. No benchmark number is copied from another machine.
+versions, commands, ranges, and dates are recorded in `bench/readme.md` and
+`bench/results.md`. No benchmark number is copied from another machine.
 
 ## 19. Icons are committed build assets
 
@@ -376,3 +376,40 @@ Reasons:
 - The command is testable with temporary XDG directories.
 - The desktop entry uses the absolute path of the running binary, so it also
   works when Turtly is not on `PATH`.
+
+## 30. Constants are deeply read-only
+
+`const name = value;` declares a binding that cannot be reassigned, and every
+dictionary reachable from the binding is frozen. `const dict name = [...]`
+requires a dictionary literal, while a plain `const` may hold any expression.
+Constants share the normal scope rules, except that a local or parameter cannot
+hide a constant.
+
+Reasons:
+
+- One keyword makes the intent obvious without a second declaration form.
+- Deep freezing prevents a constant dictionary from changing through a nested
+  item or through another name that refers to the same dictionary.
+- Rejecting hidden constants keeps the read-only guarantee understandable at
+  every call site.
+- Constants are checked during compilation where possible, with runtime errors
+  reserved for dictionary mutation.
+
+## 31. Keyed dictionaries share the dictionary type
+
+A dictionary literal uses either positional values (`[1, 2]`) or key-value
+pairs (`["a": 1]`), never both. Keys may be any value. A keyed lookup returns
+the matching value, an assignment updates or inserts the key, and `remove`
+accepts a key. Iteration yields keys for keyed dictionaries and values for
+positional ones.
+
+Reasons:
+
+- One collection type keeps the language small while supporting named records
+  and lookup tables.
+- Key-value literals are familiar and read clearly beside positional lists.
+- Rejecting mixed literals avoids ambiguous ordering and indexing rules.
+- Keys use normal equality, so text, numbers, and other values behave
+  consistently with `==`, `in`, and the dictionary methods.
+- Insertion order is preserved for display and iteration, while keyed equality
+  ignores insertion order.

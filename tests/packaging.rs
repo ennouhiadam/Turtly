@@ -95,6 +95,7 @@ fn new_scaffolds_a_runnable_project_and_refuses_to_overwrite() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn install_registers_desktop_file_mime_and_icons() {
     let data = unique("xdg-data");
     let config = unique("xdg-config");

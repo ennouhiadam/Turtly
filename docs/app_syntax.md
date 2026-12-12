@@ -738,7 +738,7 @@ Other limits:
 - simultaneous audio players: 8.
 
 Limits produce friendly errors, not panics. The numbers may be adjusted after
-profiling, but they may not grow without a decision in `docs/DECISIONS.md`.
+profiling, but they may not grow without a decision in `docs/decisions.md`.
 
 ### Core widgets
 
@@ -780,7 +780,7 @@ icon close "close" size 20 color "#333333";
 ```
 
 Options: `size`, `color`, `mirror`, `label`, `hint`. The ID must exist in
-`docs/ICONS.md`. Unknown IDs are friendly errors with a close match.
+`docs/icons.md`. Unknown IDs are friendly errors with a close match.
 
 #### Button
 

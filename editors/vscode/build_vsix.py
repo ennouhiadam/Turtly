@@ -27,8 +27,8 @@ FILES = [
     "fileicons/file-icon.png",
     "assets/icon.png",
     "assets/file-icon.png",
-    "README.md",
-    "CHANGELOG.md",
+    ("readme.md", "README.md"),
+    ("changelog.md", "CHANGELOG.md"),
     "LICENSE",
 ]
 
@@ -80,11 +80,15 @@ def build(output):
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", CONTENT_TYPES)
         archive.writestr("extension.vsixmanifest", manifest(package))
-        for relative in FILES:
+        for entry in FILES:
+            if isinstance(entry, tuple):
+                relative, archive_name = entry
+            else:
+                relative = archive_name = entry
             source = ROOT / relative
             if not source.is_file():
                 raise SystemExit(f"missing extension file: {relative}")
-            archive.write(source, "extension/" + relative)
+            archive.write(source, "extension/" + archive_name)
     with zipfile.ZipFile(output) as archive:
         names = set(archive.namelist())
         required = {

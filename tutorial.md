@@ -110,6 +110,19 @@ tutorial uses semicolons for consistency.
 Variables at the top level are globals. Inside a function, `let` creates a
 local variable.
 
+Use `const` for a value that must never change. A constant dictionary is
+read-only all the way down:
+
+```turtly
+const GREETING = "Hello";
+const dict LIMITS = ["retries": 3, "timeout": 10];
+output.nl(GREETING);
+output.nl(LIMITS["timeout"]);
+```
+
+Reassigning a constant, or changing a dictionary that belongs to one, is a
+friendly error.
+
 ## Numbers
 
 Whole numbers use the `int` type. Decimal numbers use `float`.
@@ -319,6 +332,24 @@ output.nl(person[0]);
 output.nl(person[2][1]);
 ```
 
+Keyed dictionaries use `key: value` pairs. Writing a missing key adds it, and
+iterating yields the keys:
+
+```turtly
+dict scores = ["alice": 95, "bob": 87];
+scores["charlie"] = 92;
+scores["alice"] = 100;
+output.nl(scores);
+output.nl(scores["alice"]);
+
+for name in scores:
+    output.nl(name);
+```
+
+A literal uses either positional values or key-value pairs, never both. Use
+`remove(key)` to delete a keyed entry. Use `add(value)` only with a positional
+dictionary.
+
 ## Functions
 
 Declare a function with `func` and give a value back with `return`:
@@ -498,14 +529,14 @@ turtly export main.trtl --format app
 
 That produces a standalone executable with the source embedded. You can also
 export a ZIP, tar.gz, AppImage, deb, rpm, or AUR recipe. See
-[DOCUMENTATION.md](DOCUMENTATION.md) for all formats.
+[documentation.md](documentation.md) for all formats.
 
 ## Where to go next
 
-- Read [docs/SPEC.md](docs/SPEC.md) for the complete language rules.
+- Read [docs/spec.md](docs/spec.md) for the complete language rules.
 - Browse the [examples](examples) folder for runnable programs.
-- Read [docs/APP_SYNTAX.md](docs/APP_SYNTAX.md) for the app layer design.
-- Read [bench/RESULTS.md](bench/RESULTS.md) for measured performance.
+- Read [docs/app_syntax.md](docs/app_syntax.md) for the app layer design.
+- Read [bench/results.md](bench/results.md) for measured performance.
 
 When something goes wrong, read the error carefully. Turtly errors are written
 to tell you which line failed and what to try next.

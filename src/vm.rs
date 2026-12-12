@@ -7,7 +7,7 @@ use crate::bytecode::{
 use crate::error::{Error, ErrorKind};
 use crate::host::Host;
 use crate::limits::{MAX_CALL_DEPTH, MAX_DICT_ITEMS, MAX_TEXT_REPEAT_BYTES};
-use crate::value::{normalize_path, DictRef, IterValue, Number, Value};
+use crate::value::{normalize_path, DictEntries, DictRef, IterValue, Number, Value};
 
 #[inline(always)]
 fn compare_numbers(cmp: CompareOp, a: Number, b: Number) -> bool {
@@ -915,6 +915,32 @@ impl<'a> Vm<'a> {
                 let items = self.stack.split_off(start);
                 self.stack.push(Value::dict(items));
             }
+            Op::MakeKeyedDict(count) => {
+                let count = count as usize;
+                if count > MAX_DICT_ITEMS {
+                    return Err(self.runtime_error(
+                        line,
+                        format!("A dictionary can hold at most {MAX_DICT_ITEMS} items."),
+                    ));
+                }
+                let total = count.saturating_mul(2);
+                if self.stack.len() < total {
+                    return Err(self.internal_error(line));
+                }
+                let start = self.stack.len() - total;
+                let values = self.stack.split_off(start);
+                let mut entries = Vec::with_capacity(count);
+                let mut values = values.into_iter();
+                while let (Some(key), Some(value)) = (values.next(), values.next()) {
+                    entries.push((key, value));
+                }
+                self.stack.push(Value::keyed_dict(entries));
+            }
+            Op::Freeze => {
+                let value = self.pop();
+                value.freeze_deep();
+                self.stack.push(value);
+            }
             Op::ToPath => {
                 let value = self.pop();
                 match value {
@@ -1785,7 +1811,14 @@ impl<'a> Vm<'a> {
                         let items = items.try_borrow().map_err(|_| {
                             self.runtime_error(line, "That dictionary is busy being changed.")
                         })?;
-                        items.iter().any(|item| item.equals(&left))
+                        match &items.entries {
+                            DictEntries::List(items) => {
+                                items.iter().any(|item| item.equals(&left))
+                            }
+                            DictEntries::Keyed(entries) => {
+                                entries.iter().any(|(key, _)| key.equals(&left))
+                            }
+                        }
                     }
                     Value::Text(text) => match &left {
                         Value::Text(part) => text.contains(&**part),
@@ -1815,25 +1848,33 @@ impl<'a> Vm<'a> {
         }
     }
 
-    fn dictionary_index(
-        &self,
-        base: Value,
-        index: &Value,
-        line: u32,
-        allow_end: bool,
-    ) -> Result<(DictRef, usize), Error> {
-        let dict = match base {
-            Value::Dict(dict) => dict,
-            other => {
-                return Err(self.runtime_error(
-                    line,
-                    format!(
-                        "Only a dictionary can be indexed with `[...]`, but I found {}.",
-                        article(other.type_name())
-                    ),
-                ))
-            }
-        };
+    fn dict_base(&self, base: Value, line: u32) -> Result<DictRef, Error> {
+        match base {
+            Value::Dict(dict) => Ok(dict),
+            other => Err(self.runtime_error(
+                line,
+                format!(
+                    "Only a dictionary can be indexed with `[...]`, but I found {}.",
+                    article(other.type_name())
+                ),
+            )),
+        }
+    }
+
+    fn method_dict(&self, base: Value, method: &str, line: u32) -> Result<DictRef, Error> {
+        match base {
+            Value::Dict(dict) => Ok(dict),
+            other => Err(self.runtime_error(
+                line,
+                format!(
+                    "`{method}` is only for dictionaries, but I found {}.",
+                    article(other.type_name())
+                ),
+            )),
+        }
+    }
+
+    fn list_position(&self, index: &Value, len: usize, line: u32) -> Result<usize, Error> {
         let number = match index {
             Value::Number(n) => *n,
             other => {
@@ -1852,19 +1893,10 @@ impl<'a> Vm<'a> {
                 "A dictionary position must be a whole number, like 0 or -1.",
             ));
         };
-        let len = dict
-            .try_borrow()
-            .map_err(|_| self.runtime_error(line, "That dictionary is busy being changed."))?
-            .len();
         if position < 0 {
             position += len as i64;
         }
-        let limit = if allow_end {
-            len as i64
-        } else {
-            len as i64 - 1
-        };
-        if position < 0 || position > limit {
+        if position < 0 || position >= len as i64 {
             return Err(self.runtime_error(
                 line,
                 format!(
@@ -1876,58 +1908,116 @@ impl<'a> Vm<'a> {
                 ),
             ));
         }
-        Ok((dict, position as usize))
+        Ok(position as usize)
+    }
+
+    fn missing_key(&self, key: &Value, line: u32) -> Error {
+        self.runtime_error(
+            line,
+            format!("There is no key `{}` in this dictionary.", key.display()),
+        )
+    }
+
+    fn readonly_error(&self, line: u32) -> Error {
+        self.runtime_error(
+            line,
+            "This dictionary belongs to a constant, so it can't be changed.",
+        )
     }
 
     fn index_get(&self, base: Value, index: Value, line: u32) -> Result<Value, Error> {
-        let (dict, position) = self.dictionary_index(base, &index, line, false)?;
+        let dict = self.dict_base(base, line)?;
         let items = dict
             .try_borrow()
             .map_err(|_| self.runtime_error(line, "That dictionary is busy being changed."))?;
-        Ok(items.get(position).cloned().unwrap_or(Value::Null))
+        match &items.entries {
+            DictEntries::List(items) => {
+                let position = self.list_position(&index, items.len(), line)?;
+                Ok(items[position].clone())
+            }
+            DictEntries::Keyed(entries) => entries
+                .iter()
+                .find(|(key, _)| key.equals(&index))
+                .map(|(_, value)| value.clone())
+                .ok_or_else(|| self.missing_key(&index, line)),
+        }
     }
 
     fn index_set(&self, base: Value, index: Value, value: Value, line: u32) -> Result<(), Error> {
-        let (dict, position) = self.dictionary_index(base, &index, line, false)?;
+        let dict = self.dict_base(base, line)?;
         let mut items = dict
             .try_borrow_mut()
             .map_err(|_| self.runtime_error(line, "That dictionary is busy being changed."))?;
-        if let Some(slot) = items.get_mut(position) {
-            *slot = value;
+        if items.readonly {
+            return Err(self.readonly_error(line));
+        }
+        match &mut items.entries {
+            DictEntries::List(items) => {
+                let position = self.list_position(&index, items.len(), line)?;
+                items[position] = value;
+            }
+            DictEntries::Keyed(entries) => {
+                if let Some((_, slot)) = entries.iter_mut().find(|(key, _)| key.equals(&index)) {
+                    *slot = value;
+                } else {
+                    if entries.len() >= MAX_DICT_ITEMS {
+                        return Err(self.runtime_error(
+                            line,
+                            format!("A dictionary can hold at most {MAX_DICT_ITEMS} items."),
+                        ));
+                    }
+                    entries.push((index, value));
+                }
+            }
         }
         Ok(())
     }
 
     fn dict_add(&self, base: Value, value: Value, line: u32) -> Result<(), Error> {
-        let Value::Dict(dict) = base else {
-            return Err(self.runtime_error(
-                line,
-                format!(
-                    "`add` is only for dictionaries, but I found {}.",
-                    article(base.type_name())
-                ),
-            ));
-        };
+        let dict = self.method_dict(base, "add", line)?;
         let mut items = dict
             .try_borrow_mut()
             .map_err(|_| self.runtime_error(line, "That dictionary is busy being changed."))?;
-        if items.len() >= MAX_DICT_ITEMS {
-            return Err(self.runtime_error(
-                line,
-                format!("A dictionary can hold at most {MAX_DICT_ITEMS} items."),
-            ));
+        if items.readonly {
+            return Err(self.readonly_error(line));
         }
-        items.push(value);
-        Ok(())
+        match &mut items.entries {
+            DictEntries::List(items) => {
+                if items.len() >= MAX_DICT_ITEMS {
+                    return Err(self.runtime_error(
+                        line,
+                        format!("A dictionary can hold at most {MAX_DICT_ITEMS} items."),
+                    ));
+                }
+                items.push(value);
+                Ok(())
+            }
+            DictEntries::Keyed(_) => Err(self.runtime_error(
+                line,
+                "`add` is for positional dictionaries. Use `dictionary[key] = value;` for a keyed dictionary.",
+            )),
+        }
     }
 
     fn dict_remove(&self, base: Value, index: Value, line: u32) -> Result<(), Error> {
-        let (dict, position) = self.dictionary_index(base, &index, line, false)?;
+        let dict = self.method_dict(base, "remove", line)?;
         let mut items = dict
             .try_borrow_mut()
             .map_err(|_| self.runtime_error(line, "That dictionary is busy being changed."))?;
-        if position < items.len() {
-            items.remove(position);
+        if items.readonly {
+            return Err(self.readonly_error(line));
+        }
+        match &mut items.entries {
+            DictEntries::List(items) => {
+                let position = self.list_position(&index, items.len(), line)?;
+                items.remove(position);
+            }
+            DictEntries::Keyed(entries) => {
+                let Some(position) = entries.iter().position(|(key, _)| key.equals(&index)) else {
+                    return Err(self.missing_key(&index, line));
+                };
+                entries.remove(position);
+            }
         }
         Ok(())
     }
@@ -1987,23 +2077,16 @@ impl<'a> Vm<'a> {
                 Ok(Some(value))
             }
             IterValue::Dict { items, index } => {
-                let length = items
-                    .try_borrow()
-                    .map_err(|_| {
-                        self.runtime_error(line, "That dictionary is busy being changed.")
-                    })?
-                    .len();
-                if *index >= length {
+                let items = items.try_borrow().map_err(|_| {
+                    self.runtime_error(line, "That dictionary is busy being changed.")
+                })?;
+                if *index >= items.len() {
                     return Ok(None);
                 }
-                let value = items
-                    .try_borrow()
-                    .map_err(|_| {
-                        self.runtime_error(line, "That dictionary is busy being changed.")
-                    })?
-                    .get(*index)
-                    .cloned()
-                    .unwrap_or(Value::Null);
+                let value = match &items.entries {
+                    DictEntries::List(values) => values[*index].clone(),
+                    DictEntries::Keyed(entries) => entries[*index].0.clone(),
+                };
                 *index += 1;
                 Ok(Some(value))
             }
@@ -2087,7 +2170,14 @@ impl<'a> Vm<'a> {
                         let items = items.try_borrow().map_err(|_| {
                             self.runtime_error(line, "That dictionary is busy being changed.")
                         })?;
-                        Ok(Value::Bool(items.iter().any(|item| item.equals(needle))))
+                        Ok(Value::Bool(match &items.entries {
+                            DictEntries::List(values) => {
+                                values.iter().any(|item| item.equals(needle))
+                            }
+                            DictEntries::Keyed(entries) => {
+                                entries.iter().any(|(key, _)| key.equals(needle))
+                            }
+                        }))
                     }
                     other => Err(self.runtime_error(
                         line,
@@ -2159,9 +2249,15 @@ impl<'a> Vm<'a> {
                         let items = items.try_borrow().map_err(|_| {
                             self.runtime_error(line, "That dictionary is busy being changed.")
                         })?;
-                        Ok(Value::int(
-                            items.iter().filter(|item| item.equals(needle)).count() as i64,
-                        ))
+                        let count = match &items.entries {
+                            DictEntries::List(values) => {
+                                values.iter().filter(|item| item.equals(needle)).count()
+                            }
+                            DictEntries::Keyed(entries) => {
+                                entries.iter().filter(|(key, _)| key.equals(needle)).count()
+                            }
+                        };
+                        Ok(Value::int(count as i64))
                     }
                     other => Err(self.runtime_error(
                         line,
@@ -2196,11 +2292,18 @@ impl<'a> Vm<'a> {
                         let items = items.try_borrow().map_err(|_| {
                             self.runtime_error(line, "That dictionary is busy being changed.")
                         })?;
-                        let found = items
-                            .iter()
-                            .position(|item| item.equals(needle))
-                            .map(|index| index as i64)
-                            .unwrap_or(-1);
+                        let found = match &items.entries {
+                            DictEntries::List(values) => values
+                                .iter()
+                                .position(|item| item.equals(needle))
+                                .map(|index| index as i64)
+                                .unwrap_or(-1),
+                            DictEntries::Keyed(entries) => entries
+                                .iter()
+                                .position(|(key, _)| key.equals(needle))
+                                .map(|index| index as i64)
+                                .unwrap_or(-1),
+                        };
                         Ok(Value::int(found))
                     }
                     other => Err(self.runtime_error(
@@ -2516,7 +2619,11 @@ impl<'a> Vm<'a> {
                                 ));
                             }
                             let index = (self.next_u64() % items.len() as u64) as usize;
-                            Ok(items[index].clone())
+                            let value = match &items.entries {
+                                DictEntries::List(values) => values[index].clone(),
+                                DictEntries::Keyed(entries) => entries[index].1.clone(),
+                            };
+                            Ok(value)
                         }
                         Value::Text(text) => {
                             let count = text.chars().count();
@@ -2579,6 +2686,26 @@ impl<'a> Vm<'a> {
                 } else {
                     Err(self.internal_error(line))
                 }
+            }
+            Builtin::Sleep => {
+                let seconds = match args.first() {
+                    Some(Value::Number(n)) => n.as_f64(),
+                    _ => {
+                        return Err(self
+                            .runtime_error(line, "sleep(seconds) needs a single number argument."))
+                    }
+                };
+                if !seconds.is_finite() || seconds < 0.0 {
+                    return Err(self.runtime_error(
+                        line,
+                        "sleep(seconds) needs a number that is zero or more.",
+                    ));
+                }
+                let duration = std::time::Duration::try_from_secs_f64(seconds).map_err(|_| {
+                    self.runtime_error(line, "sleep(seconds) is too large to wait.")
+                })?;
+                std::thread::sleep(duration);
+                Ok(Value::Null)
             }
         }
     }

@@ -1,9 +1,120 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::fmt;
 use std::rc::Rc;
 
-pub type DictRef = Rc<RefCell<Vec<Value>>>;
+pub type DictRef = Rc<RefCell<Dictionary>>;
+
+#[derive(Debug)]
+pub enum DictEntries {
+    List(Vec<Value>),
+    Keyed(Vec<(Value, Value)>),
+}
+
+#[derive(Debug)]
+pub struct Dictionary {
+    pub entries: DictEntries,
+    pub readonly: bool,
+}
+
+impl Dictionary {
+    pub fn list(items: Vec<Value>) -> Self {
+        Self {
+            entries: DictEntries::List(items),
+            readonly: false,
+        }
+    }
+
+    pub fn keyed(entries: Vec<(Value, Value)>) -> Self {
+        let mut dict = Self {
+            entries: DictEntries::Keyed(Vec::new()),
+            readonly: false,
+        };
+        let DictEntries::Keyed(target) = &mut dict.entries else {
+            return dict;
+        };
+        for (key, value) in entries {
+            if let Some((_, existing)) = target.iter_mut().find(|(known, _)| known.equals(&key)) {
+                *existing = value;
+            } else {
+                target.push((key, value));
+            }
+        }
+        dict
+    }
+
+    pub fn len(&self) -> usize {
+        match &self.entries {
+            DictEntries::List(items) => items.len(),
+            DictEntries::Keyed(entries) => entries.len(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn display(&self) -> String {
+        let mut out = String::from("[");
+        match &self.entries {
+            DictEntries::List(items) => {
+                for (index, value) in items.iter().enumerate() {
+                    if index > 0 {
+                        out.push_str(", ");
+                    }
+                    out.push_str(&value.display());
+                }
+            }
+            DictEntries::Keyed(entries) => {
+                for (index, (key, value)) in entries.iter().enumerate() {
+                    if index > 0 {
+                        out.push_str(", ");
+                    }
+                    out.push_str(&key.display());
+                    out.push_str(": ");
+                    out.push_str(&value.display());
+                }
+            }
+        }
+        out.push(']');
+        out
+    }
+
+    pub fn equals(&self, other: &Dictionary) -> bool {
+        match (&self.entries, &other.entries) {
+            (DictEntries::List(a), DictEntries::List(b)) => {
+                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.equals(y))
+            }
+            (DictEntries::Keyed(a), DictEntries::Keyed(b)) => {
+                a.len() == b.len()
+                    && a.iter().all(|(key, value)| {
+                        b.iter()
+                            .find(|(known, _)| known.equals(key))
+                            .is_some_and(|(_, known)| known.equals(value))
+                    })
+            }
+            _ => false,
+        }
+    }
+
+    pub fn freeze(&mut self, seen: &mut HashSet<usize>) {
+        self.readonly = true;
+        match &mut self.entries {
+            DictEntries::List(items) => {
+                for item in items.iter() {
+                    item.freeze(seen);
+                }
+            }
+            DictEntries::Keyed(entries) => {
+                for (key, value) in entries.iter() {
+                    key.freeze(seen);
+                    value.freeze(seen);
+                }
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum Number {
@@ -248,7 +359,29 @@ impl Value {
     }
 
     pub fn dict(items: Vec<Value>) -> Self {
-        Value::Dict(Rc::new(RefCell::new(items)))
+        Value::Dict(Rc::new(RefCell::new(Dictionary::list(items))))
+    }
+
+    pub fn keyed_dict(entries: Vec<(Value, Value)>) -> Self {
+        Value::Dict(Rc::new(RefCell::new(Dictionary::keyed(entries))))
+    }
+
+    pub fn freeze_deep(&self) {
+        let mut seen = HashSet::new();
+        self.freeze(&mut seen);
+    }
+
+    fn freeze(&self, seen: &mut HashSet<usize>) {
+        let Value::Dict(dict) = self else {
+            return;
+        };
+        if !seen.insert(Rc::as_ptr(dict) as usize) {
+            return;
+        }
+        let Ok(mut dict) = dict.try_borrow_mut() else {
+            return;
+        };
+        dict.freeze(seen);
     }
 
     pub fn int(n: i64) -> Self {
@@ -294,21 +427,10 @@ impl Value {
             Value::Number(n) => n.text(),
             Value::Bool(b) => b.to_string(),
             Value::Text(s) | Value::Path(s) => s.to_string(),
-            Value::Dict(items) => {
-                let borrowed = match items.try_borrow() {
-                    Ok(v) => v,
-                    Err(_) => return "[...]".to_string(),
-                };
-                let mut out = String::from("[");
-                for (i, value) in borrowed.iter().enumerate() {
-                    if i > 0 {
-                        out.push_str(", ");
-                    }
-                    out.push_str(&value.display());
-                }
-                out.push(']');
-                out
-            }
+            Value::Dict(items) => match items.try_borrow() {
+                Ok(items) => items.display(),
+                Err(_) => "[...]".to_string(),
+            },
             Value::Range { start, stop } => format!("range({start}, {stop})"),
             Value::Iterator(_) => "<loop>".to_string(),
         }
@@ -329,7 +451,7 @@ impl Value {
                     (Ok(a), Ok(b)) => (a, b),
                     _ => return false,
                 };
-                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.equals(y))
+                a.equals(&b)
             }
             (Value::Range { start: a, stop: b }, Value::Range { start: c, stop: d }) => {
                 a == c && b == d

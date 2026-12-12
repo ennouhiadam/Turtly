@@ -4,8 +4,8 @@ This extension adds Turtly support to VS Code and VSCodium:
 
 - TextMate syntax highlighting for `.trtl` files.
 - A Turtly file icon and a matching file icon theme.
-- Snippets for functions, loops, dictionaries, paths, match blocks, and
-  rounding.
+- Snippets for constants, functions, loops, dictionaries, paths, match blocks,
+  and rounding.
 - `Turtly: Run Current File` and `Turtly: Check Current File` commands. Both
   open an integrated terminal and run the real `turtly` executable.
 
@@ -63,14 +63,14 @@ python3 build_vsix.py
 Install the result:
 
 ```sh
-code --install-extension dist/turtly-0.1.1.vsix
+code --install-extension dist/turtly-0.1.2.vsix
 ```
 
-For VSCodium, use `codium --install-extension dist/turtly-0.1.1.vsix`. When
+For VSCodium, use `codium --install-extension dist/turtly-0.1.2.vsix`. When
 VSCodium is installed from Flatpak, use:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.1.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.2.vsix
 ```
 
 Or open the Extensions view, choose `...`, then `Install from VSIX...`.
@@ -89,7 +89,7 @@ the Python standard library.
 4. Install `ovsx` and publish:
 
 ```sh
-npx ovsx publish dist/turtly-0.1.1.vsix -p <token>
+npx ovsx publish dist/turtly-0.1.2.vsix -p <token>
 ```
 
 The same VSIX can be uploaded through the Open VSX web page. The Visual Studio
@@ -116,6 +116,7 @@ The repository test suite calls the same script from `tests/vscode.rs`.
 - `keyword.control.turtly`, `keyword.operator.word.turtly`
 - `keyword.control.match.turtly`, `keyword.control.case.turtly`
 - `storage.type.function.turtly`, `entity.name.function.turtly`
+- `storage.type.const.turtly`, `variable.other.constant.turtly`
 - `support.function.builtin.turtly`, `support.function.method.turtly`
 - `variable.other.turtly`, `variable.other.readwrite.global.turtly`
 - `invalid.illegal.colour.turtly`

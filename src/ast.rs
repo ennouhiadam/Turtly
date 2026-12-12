@@ -84,6 +84,7 @@ pub enum ExprKind {
     Null,
     Var(String),
     List(Vec<Expr>),
+    KeyedList(Vec<(Expr, Expr)>),
     Index {
         base: Box<Expr>,
         index: Box<Expr>,
@@ -172,6 +173,14 @@ pub enum StmtKind {
     DictDecl {
         name: String,
         items: Vec<Expr>,
+    },
+    KeyedDictDecl {
+        name: String,
+        entries: Vec<(Expr, Expr)>,
+    },
+    Const {
+        name: String,
+        value: Expr,
     },
     IndexSet {
         base: Expr,

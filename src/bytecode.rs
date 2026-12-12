@@ -31,6 +31,7 @@ pub enum Builtin {
     Range,
     Round,
     Random,
+    Sleep,
 }
 
 impl Builtin {
@@ -52,6 +53,7 @@ impl Builtin {
             Builtin::Sqrt => "sqrt",
             Builtin::Min => "min",
             Builtin::Max => "max",
+            Builtin::Sleep => "sleep",
             Builtin::Range => "range",
             Builtin::Round => "round",
             Builtin::Random => "random",
@@ -76,6 +78,7 @@ impl Builtin {
             | Builtin::Round => (1, 1),
             Builtin::Min | Builtin::Max | Builtin::Range => (2, 2),
             Builtin::Random => (1, 2),
+            Builtin::Sleep => (1, 1),
         }
     }
 }
@@ -101,6 +104,7 @@ pub fn builtin_by_name(name: &str) -> Option<Builtin> {
         "range" => Builtin::Range,
         "round" => Builtin::Round,
         "random" => Builtin::Random,
+        "sleep" => Builtin::Sleep,
         _ => return None,
     })
 }
@@ -265,6 +269,8 @@ pub enum Op {
     Halt,
 
     MakeDict(u16),
+    MakeKeyedDict(u16),
+    Freeze,
     ToPath,
     IndexGet,
     IndexSet,

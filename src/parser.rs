@@ -218,6 +218,7 @@ impl Parser {
         match self.kind() {
             TokenKind::Let => self.parse_let(),
             TokenKind::Path => self.parse_path(),
+            TokenKind::Const => self.parse_const(),
 
             TokenKind::Dict if matches!(self.peek_kind(1), TokenKind::Ident(_)) => {
                 self.parse_dict()
@@ -312,9 +313,39 @@ impl Parser {
                 self.current().describe()
             )));
         }
-        let items = self.parse_list_items()?;
+        let literal = self.parse_dict_literal()?;
+        match literal.kind {
+            ExprKind::List(items) => Ok(Stmt::new(StmtKind::DictDecl { name, items }, line)),
+            ExprKind::KeyedList(entries) => {
+                Ok(Stmt::new(StmtKind::KeyedDictDecl { name, entries }, line))
+            }
+            _ => Err(self.error("A dictionary's right side must be a `[ ]` literal.")),
+        }
+    }
+
+    fn parse_const(&mut self) -> Result<Stmt, Error> {
+        let line = self.line();
+        self.advance();
+        let is_dict = self.eat(&TokenKind::Dict);
+        let name = self.expect_name(if is_dict {
+            "a constant dictionary"
+        } else {
+            "a constant"
+        })?;
+        self.expect(TokenKind::Assign, "`=` after the constant name")?;
+        let value = if is_dict {
+            if !matches!(self.kind(), TokenKind::LBracket) {
+                return Err(self.error(format!(
+                    "A constant dictionary's right side must be a `[ ]` literal, but I found {}. For example: `const dict settings = [\"debug\": true];`.",
+                    self.current().describe()
+                )));
+            }
+            self.parse_dict_literal()?
+        } else {
+            self.parse_expression()?
+        };
         self.finish_simple()?;
-        Ok(Stmt::new(StmtKind::DictDecl { name, items }, line))
+        Ok(Stmt::new(StmtKind::Const { name, value }, line))
     }
 
     fn parse_global(&mut self) -> Result<Stmt, Error> {
@@ -685,25 +716,53 @@ impl Parser {
                         && matches!(self.peek_kind(3), TokenKind::Colon))))
     }
 
-    fn parse_list_items(&mut self) -> Result<Vec<Expr>, Error> {
+    fn parse_dict_literal(&mut self) -> Result<Expr, Error> {
+        let line = self.line();
         self.expect(TokenKind::LBracket, "`[`")?;
-        let mut items = Vec::new();
         if self.eat(&TokenKind::RBracket) {
-            return Ok(items);
+            return Ok(Expr::new(ExprKind::List(Vec::new()), line));
         }
+        let first = self.parse_expression()?;
+        if self.eat(&TokenKind::Colon) {
+            let first_value = self.parse_expression()?;
+            let mut entries = vec![(first, first_value)];
+            loop {
+                if self.eat(&TokenKind::Comma) {
+                    if self.check(&TokenKind::RBracket) {
+                        self.advance();
+                        break;
+                    }
+                    let key = self.parse_expression()?;
+                    self.expect(TokenKind::Colon, "`:` after a key in the dictionary")?;
+                    let value = self.parse_expression()?;
+                    entries.push((key, value));
+                    continue;
+                }
+                self.expect(TokenKind::RBracket, "`,` or `]` in the dictionary")?;
+                break;
+            }
+            return Ok(Expr::new(ExprKind::KeyedList(entries), line));
+        }
+        let mut items = vec![first];
         loop {
-            items.push(self.parse_expression()?);
             if self.eat(&TokenKind::Comma) {
                 if self.check(&TokenKind::RBracket) {
                     self.advance();
                     break;
                 }
+                let item = self.parse_expression()?;
+                if self.check(&TokenKind::Colon) {
+                    return Err(self.error(
+                        "A dictionary literal must use either values or `key: value` pairs, not both.",
+                    ));
+                }
+                items.push(item);
                 continue;
             }
             self.expect(TokenKind::RBracket, "`,` or `]` in the dictionary")?;
             break;
         }
-        Ok(items)
+        Ok(Expr::new(ExprKind::List(items), line))
     }
 
     fn parse_expression_statement(&mut self) -> Result<Stmt, Error> {
@@ -1171,8 +1230,8 @@ impl Parser {
                 "Dictionary names are plain now. Use the name by itself, for example `fruits` instead of `dict.fruits`.",
             )),
             TokenKind::LBracket => {
-                let items = self.parse_list_items()?;
-                Ok(Expr::new(ExprKind::List(items), line))
+                let literal = self.parse_dict_literal()?;
+                Ok(literal)
             }
             TokenKind::LParen => {
                 self.advance();

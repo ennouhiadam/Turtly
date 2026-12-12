@@ -72,6 +72,85 @@ fn dictionary_change_add_remove_and_nested_literal() {
 }
 
 #[test]
+fn keyed_dictionaries_read_write_insert_and_remove() {
+    let out = run(
+        "dict scores = [\"alice\": 95, \"bob\": 87];\nscores[\"charlie\"] = 92;\nscores[\"alice\"] = 100;\noutput(scores, \"|\", scores[\"alice\"], \"|\", scores[\"charlie\"], \"|\", len(scores));\noutput(\"|\", \"alice\" in scores, \"|\", scores.contains(\"bob\"), \"|\", scores.find(\"bob\"), \"|\", scores.count(\"bob\"));\n",
+    );
+    assert_eq!(
+        out,
+        "[alice: 100, bob: 87, charlie: 92] | 100 | 92 | 3| true | true | 1 | 1"
+    );
+
+    let out = run(
+        "dict scores = [\"alice\": 95, \"bob\": 87];\nfor key in scores: output(key, \";\");\n",
+    );
+    assert_eq!(out, "alice ;bob ;");
+
+    let out = run(
+        "dict scores = [\"alice\": 95, \"bob\": 87];\nscores.remove(\"alice\");\noutput(scores);\n",
+    );
+    assert_eq!(out, "[bob: 87]");
+
+    let out =
+        run("let a = [\"x\": 1, \"y\": 2];\nlet b = [\"y\": 2, \"x\": 1];\noutput(a == b);\n");
+    assert_eq!(out, "true");
+}
+
+#[test]
+fn keyed_dictionaries_report_friendly_errors() {
+    let e = err("let d = [1, \"a\": 2];\n");
+    assert!(e.message.contains("not both"));
+    let e = err("let d = [\"a\": 1];\noutput(d[\"b\"]);\n");
+    assert!(e.message.contains("no key"));
+    let e = err("let d = [\"a\": 1];\nd.add(2);\n");
+    assert!(e.message.contains("positional"));
+    let e = err("\"abc\".add(2);\n");
+    assert!(e.message.contains("only for dictionaries"));
+}
+
+#[test]
+fn constants_stay_read_only_and_cannot_be_hidden() {
+    let out = run("const PI = 3.14159;\noutput(PI);\n");
+    assert_eq!(out, "3.14159");
+
+    let e = err("const X = 1;\nlet X = 2;\n");
+    assert!(e.message.contains("constant"));
+    let e = err("const X = 1;\nlet X += 2;\n");
+    assert!(e.message.contains("constant"));
+    let e = err("const X = 1;\nconst X = 2;\n");
+    assert!(e.message.contains("already a constant"));
+    let e = err("let X = 1;\nconst X = 2;\n");
+    assert!(e.message.contains("already a variable"));
+    let e = err("const X = 1;\nfunc f(X):\n    return X;\n");
+    assert!(e.message.contains("hide"));
+    let e = err("const X = 1;\nfunc f():\n    let X = 2;\n    return X;\n");
+    assert!(e.message.contains("constant"));
+}
+
+#[test]
+fn constant_dictionaries_are_deeply_read_only() {
+    let out = run(
+        "const dict CONFIG = [\"debug\": true, \"retries\": 3];\noutput(CONFIG[\"debug\"], \"|\", CONFIG[\"retries\"]);\n",
+    );
+    assert_eq!(out, "true | 3");
+
+    let e = err("const dict C = [\"a\": 1];\nC[\"a\"] = 2;\n");
+    assert!(e.message.contains("constant"));
+    let e = err("const dict C = [\"a\": 1];\nC.add(2);\n");
+    assert!(e.message.contains("constant"));
+    let e = err("const C = [[1, 2]];\nC[0][0] = 9;\n");
+    assert!(e.message.contains("constant"));
+    let e = err("const C = [[1]];\nC[0].add(2);\n");
+    assert!(e.message.contains("constant"));
+}
+
+#[test]
+fn constant_inside_a_function_is_local() {
+    let out = run("func f():\n    const X = 5;\n    return X;\noutput(f());\n");
+    assert_eq!(out, "5");
+}
+
+#[test]
 fn dictionary_assignment_requires_index() {
     let e = err("dict x = [1];\nx = [2];\n");
     assert!(e.message.contains("isn't how a variable is changed"));
@@ -363,6 +442,20 @@ fn errors_have_line_source_and_oops_format() {
 }
 
 #[test]
+fn sleep_waits_and_rejects_bad_seconds() {
+    let out = run("output(\"a\");\nsleep(0);\noutput(\"b\");\n");
+    assert_eq!(out, "ab");
+
+    let e = err("sleep(-1);\n");
+    assert_eq!(e.kind, turtly::ErrorKind::Runtime);
+    assert!(e.message.contains("zero or more"));
+
+    let e = err("sleep(\"x\");\n");
+    assert_eq!(e.kind, turtly::ErrorKind::Runtime);
+    assert!(e.message.contains("number"));
+}
+
+#[test]
 fn deep_recursion_has_friendly_limit() {
     let e = err("func f(n):\n    return f(n + 1);\nf(1);\n");
     assert_eq!(e.kind, turtly::ErrorKind::Runtime);
@@ -418,6 +511,8 @@ fn reserved_soft_keywords_work_as_variables_but_not_line_starts() {
 #[test]
 fn hard_keywords_cannot_be_names() {
     let e = err("let if = 1;\n");
+    assert!(e.message.contains("keyword"));
+    let e = err("let const = 1;\n");
     assert!(e.message.contains("keyword"));
     let e = err("func while(a): return a;\n");
     assert!(e.message.contains("keyword"));

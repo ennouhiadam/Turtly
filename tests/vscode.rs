@@ -26,8 +26,8 @@ fn vscode_extension_builds_and_grammar_covers_examples() {
         "fileicons/file-icon.png",
         "assets/icon.png",
         "assets/file-icon.png",
-        "README.md",
-        "CHANGELOG.md",
+        "readme.md",
+        "changelog.md",
         "LICENSE",
     ] {
         assert!(

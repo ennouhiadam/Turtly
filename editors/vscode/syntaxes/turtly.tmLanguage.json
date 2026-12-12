@@ -96,6 +96,20 @@
       }
     },
     {
+      "match": "^\\s*(const)(?:\\s+(dict))?\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.const.turtly"
+        },
+        "2": {
+          "name": "storage.type.dict.turtly"
+        },
+        "3": {
+          "name": "variable.other.constant.turtly"
+        }
+      }
+    },
+    {
       "match": "^\\s*(dict)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
       "captures": {
         "1": {
@@ -133,7 +147,7 @@
       "name": "keyword.operator.word.turtly"
     },
     {
-      "match": "\\b(?:let|path|dict|if|elif|else|while|for|func|return|break|continue|pass|stop|suppress|global)\\b",
+      "match": "\\b(?:let|path|dict|const|if|elif|else|while|for|func|return|break|continue|pass|stop|suppress|global)\\b",
       "name": "keyword.control.turtly"
     },
     {
@@ -141,7 +155,7 @@
       "name": "support.function.builtin.turtly"
     },
     {
-      "match": "\\b(?:output|input|len|str|int|float|flt|bool|boolean|abs|floor|ceil|sqrt|min|max|range|round|random)\\b",
+      "match": "\\b(?:output|input|len|str|int|float|flt|bool|boolean|abs|floor|ceil|sqrt|min|max|range|round|sleep|random)\\b",
       "name": "support.function.builtin.turtly"
     },
     {

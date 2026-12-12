@@ -4,7 +4,7 @@ The benchmark suite compares Turtly with Python, Lua, QuickJS, and Node.js on
 the same machine. Every runtime executes the same algorithm and prints the same
 result. Process startup is included in every timing.
 
-The measured report is in [RESULTS.md](RESULTS.md). This file explains the
+The measured report is in [results.md](results.md). This file explains the
 method so the numbers can be reproduced and checked.
 
 ## Machine
@@ -26,7 +26,7 @@ numbers from another computer.
 
 | Runtime | Version | Role |
 | --- | --- | --- |
-| Turtly | 0.1.0, `cargo build --release` | Bytecode VM written in Rust |
+| Turtly | 26.50, `cargo build --release` | Bytecode VM written in Rust |
 | Python | CPython 3.12.3 | Interpreter reference |
 | Lua | Lua 5.4.6 | Interpreter reference |
 | QuickJS | 2021-03-27 | Interpreter reference |

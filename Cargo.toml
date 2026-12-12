@@ -1,6 +1,6 @@
 [package]
 name = "turtly"
-version = "0.1.0"
+version = "26.50.0"
 edition = "2021"
 authors = ["Turtly contributors"]
 description = "Turtly: a friendly language for desktop apps and 2D games"

@@ -48,6 +48,9 @@ struct Compiler {
     sp: usize,
     local_vars: HashMap<String, u32>,
     declared_globals: HashSet<String>,
+    global_consts: HashSet<String>,
+    const_names: HashSet<String>,
+    declared_names: HashSet<String>,
     slot_names: HashMap<u32, String>,
     max_locals: u32,
     in_function: bool,
@@ -88,6 +91,9 @@ impl Compiler {
             sp: 0,
             local_vars: HashMap::new(),
             declared_globals: HashSet::new(),
+            global_consts: HashSet::new(),
+            const_names: HashSet::new(),
+            declared_names: HashSet::new(),
             slot_names: HashMap::new(),
             max_locals: 0,
             in_function: false,
@@ -146,6 +152,9 @@ impl Compiler {
             self.local_vars = plan.local_vars;
             self.declared_globals = plan.declared_globals;
             self.max_locals = plan.slot_count;
+            for param in &decl.params {
+                self.declared_names.insert(param.name.clone());
+            }
             for (name, slot) in &self.local_vars {
                 self.slot_names.insert(*slot, name.clone());
             }
@@ -192,6 +201,8 @@ impl Compiler {
         self.sp = 0;
         self.local_vars.clear();
         self.declared_globals.clear();
+        self.const_names.clear();
+        self.declared_names.clear();
         self.slot_names.clear();
         self.max_locals = 0;
         self.in_function = in_function;
@@ -219,8 +230,14 @@ impl Compiler {
                     self.ensure_global_var(name);
                 }
             }
-            StmtKind::DictDecl { name, .. } => {
+            StmtKind::DictDecl { name, .. } | StmtKind::KeyedDictDecl { name, .. } => {
                 if top_level {
+                    self.ensure_global_var(name);
+                }
+            }
+            StmtKind::Const { name, .. } => {
+                if top_level {
+                    self.global_consts.insert(name.clone());
                     self.ensure_global_var(name);
                 }
             }
@@ -333,6 +350,15 @@ impl Compiler {
                     ),
                 ));
             }
+            if self.global_consts.contains(&param.name) {
+                return Err(self.err(
+                    decl.line,
+                    format!(
+                        "The parameter `{}` would hide the constant `{}`. Choose a different parameter name.",
+                        param.name, param.name
+                    ),
+                ));
+            }
             allocate_named(&mut plan.local_vars, &mut plan.slot_count, &param.name);
         }
 
@@ -366,6 +392,11 @@ impl Compiler {
     fn compile_statement_inner(&mut self, stmt: &Stmt, protected: bool) -> Result<(), Error> {
         match &stmt.kind {
             StmtKind::Let { name, op, value } => {
+                if *op == AssignOp::Plain {
+                    self.check_plain_declaration(name, stmt.line)?;
+                } else {
+                    self.check_const_assignment(name, stmt.line)?;
+                }
                 let target = if *op == AssignOp::Plain {
                     self.declaration_target(name, stmt.line)?
                 } else {
@@ -391,18 +422,47 @@ impl Compiler {
                 self.emit_store(target, stmt.line);
             }
             StmtKind::PathDecl { name, value } => {
+                self.check_plain_declaration(name, stmt.line)?;
                 let target = self.declaration_target(name, stmt.line)?;
                 self.compile_expr(value, protected)?;
                 self.emit(Op::ToPath, stmt.line);
                 self.emit_store(target, stmt.line);
             }
             StmtKind::DictDecl { name, items } => {
+                self.check_plain_declaration(name, stmt.line)?;
                 let target = self.declaration_target(name, stmt.line)?;
                 for item in items {
                     self.compile_expr(item, protected)?;
                 }
                 self.emit(Op::MakeDict(items.len() as u16), stmt.line);
                 self.emit_store(target, stmt.line);
+            }
+            StmtKind::KeyedDictDecl { name, entries } => {
+                self.check_plain_declaration(name, stmt.line)?;
+                let target = self.declaration_target(name, stmt.line)?;
+                for (key, value) in entries {
+                    self.compile_expr(key, protected)?;
+                    self.compile_expr(value, protected)?;
+                }
+                self.emit(Op::MakeKeyedDict(entries.len() as u16), stmt.line);
+                self.emit_store(target, stmt.line);
+            }
+            StmtKind::Const { name, value } => {
+                self.check_const_declaration(name, stmt.line)?;
+                if self.in_function && self.declared_globals.contains(name) {
+                    return Err(self.err(
+                        stmt.line,
+                        format!(
+                            "A constant called `{name}` inside a function must be local. Remove `global {name}` or choose another name."
+                        ),
+                    ));
+                }
+                let target = self.declaration_target(name, stmt.line)?;
+                self.compile_expr(value, protected)?;
+                self.emit(Op::Freeze, stmt.line);
+                self.emit_store(target, stmt.line);
+                self.const_names.insert(name.clone());
+                self.declared_names.insert(name.clone());
             }
             StmtKind::IndexSet { base, index, value } => {
                 self.compile_expr(base, protected)?;
@@ -499,6 +559,7 @@ impl Compiler {
                 self.compile_expr(iterable, protected)?;
                 self.emit(Op::MakeIter(iter_slot), stmt.line);
                 let loop_start = self.code.len() as u32;
+                self.check_plain_declaration(name, stmt.line)?;
                 let (var_slot, var_is_global) = self.loop_var_target(name, stmt.line)?;
                 let iter_next = self.code.len();
                 self.emit(
@@ -579,6 +640,63 @@ impl Compiler {
     fn compile_block(&mut self, body: &[Stmt], protected: bool) -> Result<(), Error> {
         for stmt in body {
             self.compile_statement(stmt, protected)?;
+        }
+        Ok(())
+    }
+
+    fn check_plain_declaration(&mut self, name: &str, line: u32) -> Result<(), Error> {
+        if self.const_names.contains(name) {
+            return Err(self.err(
+                line,
+                format!(
+                    "`{name}` is a constant and can't be changed or hidden. Choose another name."
+                ),
+            ));
+        }
+        if self.in_function && self.global_consts.contains(name) {
+            return Err(self.err(
+                line,
+                format!(
+                    "`{name}` is a constant at the top level and can't be hidden inside a function. Choose another name."
+                ),
+            ));
+        }
+        self.declared_names.insert(name.to_string());
+        Ok(())
+    }
+
+    fn check_const_declaration(&self, name: &str, line: u32) -> Result<(), Error> {
+        if self.const_names.contains(name) {
+            return Err(self.err(
+                line,
+                format!("There is already a constant called `{name}`. Choose another name."),
+            ));
+        }
+        if self.declared_names.contains(name) {
+            return Err(self.err(
+                line,
+                format!("`{name}` is already a variable. Choose another name for the constant."),
+            ));
+        }
+        if self.in_function && self.global_consts.contains(name) {
+            return Err(self.err(
+                line,
+                format!(
+                    "`{name}` is a constant at the top level and can't be hidden inside a function. Choose another name."
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    fn check_const_assignment(&self, name: &str, line: u32) -> Result<(), Error> {
+        if self.const_names.contains(name)
+            || (self.in_function && self.global_consts.contains(name))
+        {
+            return Err(self.err(
+                line,
+                format!("`{name}` is a constant and can't be changed. Choose another name."),
+            ));
         }
         Ok(())
     }
@@ -692,6 +810,13 @@ impl Compiler {
                     self.compile_expr(item, protected)?;
                 }
                 self.emit(Op::MakeDict(items.len() as u16), expr.line);
+            }
+            ExprKind::KeyedList(entries) => {
+                for (key, value) in entries {
+                    self.compile_expr(key, protected)?;
+                    self.compile_expr(value, protected)?;
+                }
+                self.emit(Op::MakeKeyedDict(entries.len() as u16), expr.line);
             }
             ExprKind::Index { base, index } => {
                 self.compile_expr(base, protected)?;
@@ -1043,6 +1168,7 @@ impl Compiler {
             ) => 1 - (*argc as isize),
             Some(Op::Return) => -1,
             Some(Op::MakeDict(count)) => 1 - (*count as isize),
+            Some(Op::MakeKeyedDict(count)) => 1 - 2 * (*count as isize),
             Some(Op::IndexSet) => -3,
             _ => 0,
         };
@@ -1493,7 +1619,12 @@ fn collect_local_names(
                     allocate_named(locals, slot_count, name);
                 }
             }
-            StmtKind::DictDecl { name, .. } => {
+            StmtKind::DictDecl { name, .. } | StmtKind::KeyedDictDecl { name, .. } => {
+                if !declared_globals.contains(name) {
+                    allocate_named(locals, slot_count, name);
+                }
+            }
+            StmtKind::Const { name, .. } => {
                 if !declared_globals.contains(name) {
                     allocate_named(locals, slot_count, name);
                 }

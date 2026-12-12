@@ -2,8 +2,8 @@
 
 This guide covers the command line, project files, desktop integration, the
 Rust API, packaging, testing, and the repository layout. The language itself is
-specified in [docs/SPEC.md](docs/SPEC.md), and the tutorial starts in
-[Tutorial.md](Tutorial.md).
+specified in [docs/spec.md](docs/spec.md), and the tutorial starts in
+[tutorial.md](tutorial.md).
 
 ## Command line
 
@@ -109,12 +109,14 @@ Whole numbers are `int` and decimal numbers are `float`. `/` always gives a
 decimal number, `~/` is whole division, and `**` keeps a whole result when both
 sides are whole and the exponent is not negative. Dictionaries use plain names:
 after `dict fruits = ["apple"];`, write `fruits`, `fruits[0]`, and
-`fruits.add("pear")`. Text methods return new text, for example `"hello".up()`
-and `"banana".count("an")`.
+`fruits.add("pear")`. Keyed dictionaries use `["name": value]` literals and
+`fruits["name"]` lookups. `const name = value;` makes a read-only binding, and
+a constant dictionary is deeply read-only. Text methods return new text, for
+example `"hello".up()` and `"banana".count("an")`.
 
 The built-ins are `output`, `output.nl`, `input`, `len`, `str`, `int`, `float`,
 `flt`, `bool`, `boolean`, `abs`, `floor`, `ceil`, `sqrt`, `min`, `max`,
-`range`, `round`, and `random`. Built-in names cannot be used for user
+`range`, `round`, `sleep`, and `random`. Built-in names cannot be used for user
 functions.
 
 `round(value)` rounds to the nearest whole number. `round(value[near:n])`
@@ -165,14 +167,14 @@ Build the extension package with the Python standard library:
 ```sh
 cd editors/vscode
 python3 build_vsix.py
-code --install-extension dist/turtly-0.1.1.vsix
+code --install-extension dist/turtly-0.1.2.vsix
 ```
 
-For VSCodium, use `codium --install-extension dist/turtly-0.1.1.vsix`. When
+For VSCodium, use `codium --install-extension dist/turtly-0.1.2.vsix`. When
 VSCodium is installed from Flatpak, use:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.1.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.2.vsix
 ```
 
 The extension README documents Open VSX publishing and the file icon theme.

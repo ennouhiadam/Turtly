@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Highlight `const` declarations, constant dictionaries, and `sleep`.
+- Add snippets for constants, constant dictionaries, and keyed dictionaries.
+
 ## 0.1.1
 
 - Find a per-user `turtly` install even when `~/.local/bin` is not on `PATH`.

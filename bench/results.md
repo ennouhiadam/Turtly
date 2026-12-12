@@ -4,7 +4,7 @@ Measured on 2026-12-11 at 15:42:11 on the development laptop. The harness ran
 one warm-up and seven measured repetitions per case. Process startup is
 included in every timing, and the reported value is the median.
 
-[README.md](README.md) explains the workloads, commands, and reporting rules.
+[readme.md](readme.md) explains the workloads, commands, and reporting rules.
 
 ## Machine and software
 
@@ -15,7 +15,7 @@ included in every timing, and the reported value is the median.
 - Power source: mains.
 - CPU governor: `schedutil`.
 - Rust: rustc 1.100.1 and cargo 1.100.1.
-- Turtly: 0.1.0, release build from `cargo build --release`.
+- Turtly: 26.50, release build from `cargo build --release`.
 - Python: CPython 3.12.3.
 - Lua: Lua 5.4.6.
 - QuickJS: 2021-03-27.
