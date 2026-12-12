@@ -48,9 +48,11 @@ python3 build_vsix.py
 code --install-extension dist/turtly-0.1.1.vsix
 ```
 
-Use `codium --install-extension dist/turtly-0.1.1.vsix` for VSCodium. The Run
-command finds Turtly on `PATH` or in common per-user install locations. Set
-`turtly.executablePath` if the binary lives somewhere else.
+Use `codium --install-extension dist/turtly-0.1.1.vsix` for VSCodium. When
+VSCodium is installed from Flatpak, use
+`flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.1.vsix`.
+The Run command finds Turtly on `PATH` or in common per-user install locations.
+Set `turtly.executablePath` if the binary lives somewhere else.
 
 ## Your first program
 

@@ -66,6 +66,13 @@ Install the result:
 code --install-extension dist/turtly-0.1.1.vsix
 ```
 
+For VSCodium, use `codium --install-extension dist/turtly-0.1.1.vsix`. When
+VSCodium is installed from Flatpak, use:
+
+```sh
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.1.vsix
+```
+
 Or open the Extensions view, choose `...`, then `Install from VSIX...`.
 
 ## Build the VSIX
