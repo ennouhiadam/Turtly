@@ -61,8 +61,40 @@ on.
 
 ## Install
 
-Turtly needs a stable Rust toolchain (1.82 or newer). There are no published
-binary installers yet, so build from source:
+Download the installer for your computer from the
+[Turtly 26.50 release](https://github.com/ennouhiadam/Turtly/releases/tag/v26.50):
+
+| Platform | Installer |
+| --- | --- |
+| Linux x86_64 | `Turtly-Installer-26.50-linux-x86_64.tar.gz` |
+| Windows x86_64 | `Turtly-Installer-26.50-windows-x86_64.exe` |
+| macOS Apple Silicon | `Turtly-Installer-26.50-macos-arm64.tar.gz` |
+| macOS Intel | `Turtly-Installer-26.50-macos-x86_64.tar.gz` |
+
+Extract the `.tar.gz` files and run the installer. On Windows, run the `.exe`.
+The installer needs no administrator password and installs only for the current
+user:
+
+- Linux and macOS put `turtly` in `~/.local/bin`.
+- Windows puts `turtly.exe` in `%LOCALAPPDATA%\Turtly\bin` and asks before
+  adding that folder to your user `PATH`.
+- The bundled VS Code / VSCodium extension is installed when `code` or `codium`
+  is found. Otherwise the installer saves the VSIX for manual installation.
+- On Linux, `.trtl` files are registered with the desktop, so double-clicking a
+  program opens it in a terminal that stays open after the program exits.
+- Rust is optional. The installer can fetch the official rustup installer with
+  a verified checksum for development work; Turtly itself does not need Rust.
+
+Check the install:
+
+```sh
+turtly --version
+```
+
+The output is `turtly 26.50`. On macOS, right-click the installer and choose
+**Open** once if Gatekeeper asks for confirmation.
+
+To build from source instead, use a stable Rust toolchain (1.82 or newer):
 
 ```sh
 git clone https://github.com/ennouhiadam/Turtly.git
@@ -71,28 +103,10 @@ cargo build --release
 install -m 755 target/release/turtly ~/.local/bin/turtly
 ```
 
-Make sure `~/.local/bin` is on your `PATH`, then check the version:
-
-```sh
-turtly --version
-```
-
-The output is `turtly 26.50`.
-
-On Windows, build with `cargo build --release` and copy
-`target\release\turtly.exe` to a folder on your `PATH`.
-
-On Linux, register `.trtl` files, the Turtly icons, and the terminal launcher
-for the current user:
-
-```sh
-turtly install
-```
-
-After that, double-clicking a `.trtl` file opens it with Turtly, and the
-terminal stays open after the program finishes so you can read its output and
-errors. The command writes only to XDG user directories and does not need root
-access.
+On Linux, `turtly install` registers `.trtl` files, the Turtly icons, and the
+terminal launcher for the current user. It writes only to XDG user directories
+and does not need root access. Installer details are in
+[installer/readme.md](installer/readme.md).
 
 ## Hello, Turtly
 
