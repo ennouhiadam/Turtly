@@ -13,6 +13,9 @@
   <a href="Cargo.toml"><img alt="Dependencies: 0" src="https://img.shields.io/badge/dependencies-0-brightgreen.svg"></a>
   <a href="https://github.com/ennouhiadam/Turtly/releases"><img alt="Version 26.50" src="https://img.shields.io/badge/version-26.50-blue.svg"></a>
 </p>
+<p>
+  <a href="https://ko-fi.com/ennouhiadam"><img alt="Ko-Fi" src="https://ko-fi.com/img/githubbutton_sm.svg"></a>
+</p>
 
 <p>
   <a href="#install">Install</a> ·
