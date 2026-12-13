@@ -25,6 +25,30 @@ pub const APPIMAGE_RUNTIME: &[u8] = include_bytes!("../packaging/appimage/runtim
 const TRAILER_LEN: u64 = 16 + 4 + 8 + 4;
 const FLAG_CONSOLE: u32 = 1 << 0;
 const FLAG_INPUT: u32 = 1 << 1;
+const MACHO_MAGIC_64: u32 = 0xfeed_facf;
+const MACHO_LC_SEGMENT_64: u32 = 0x19;
+const MACHO_LC_SYMTAB: u32 = 0x2;
+const MACHO_LC_SYMSEG: u32 = 0x3;
+const MACHO_LC_DYSYMTAB: u32 = 0xb;
+const MACHO_LC_TWOLEVEL_HINTS: u32 = 0x16;
+const MACHO_LC_CODE_SIGNATURE: u32 = 0x1d;
+const MACHO_LC_SEGMENT_SPLIT_INFO: u32 = 0x1e;
+const MACHO_LC_ENCRYPTION_INFO: u32 = 0x21;
+const MACHO_LC_DYLD_INFO: u32 = 0x22;
+const MACHO_LC_DYLD_INFO_ONLY: u32 = 0x8000_0022;
+const MACHO_LC_FUNCTION_STARTS: u32 = 0x26;
+const MACHO_LC_MAIN: u32 = 0x8000_0028;
+const MACHO_LC_DATA_IN_CODE: u32 = 0x29;
+const MACHO_LC_DYLIB_CODE_SIGN_DRS: u32 = 0x2b;
+const MACHO_LC_ENCRYPTION_INFO_64: u32 = 0x2c;
+const MACHO_LC_LINKER_OPTIMIZATION_HINT: u32 = 0x2e;
+const MACHO_LC_NOTE: u32 = 0x31;
+const MACHO_LC_DYLD_EXPORTS_TRIE: u32 = 0x8000_0033;
+const MACHO_LC_DYLD_CHAINED_FIXUPS: u32 = 0x8000_0034;
+const MACHO_LC_FILESET_ENTRY: u32 = 0x8000_0035;
+const MACHO_SEGMENT_COMMAND_SIZE: usize = 72;
+const MACHO_SECTION_SIZE: usize = 80;
+const MACHO_NEW_COMMAND_SIZE: usize = MACHO_SEGMENT_COMMAND_SIZE + MACHO_SECTION_SIZE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Permissions {
@@ -382,6 +406,587 @@ fn trailer_of(data: &[u8]) -> Option<(u64, u32)> {
     Some((payload_len, crc))
 }
 
+struct MachSegment {
+    cmd_offset: usize,
+    segname: [u8; 16],
+    vmaddr: u64,
+    vmsize: u64,
+    fileoff: u64,
+    filesize: u64,
+}
+
+struct MachO {
+    ncmds: u32,
+    sizeofcmds: u32,
+    header_end: usize,
+    first_section_offset: usize,
+    segments: Vec<MachSegment>,
+    payload: Option<(usize, usize)>,
+    #[allow(dead_code)]
+    has_signature: bool,
+}
+
+fn macho_name16(text: &str) -> [u8; 16] {
+    let mut name = [0u8; 16];
+    let bytes = text.as_bytes();
+    let len = bytes.len().min(16);
+    name[..len].copy_from_slice(&bytes[..len]);
+    name
+}
+
+fn macho_name_is(name: &[u8], text: &str) -> bool {
+    let bytes = text.as_bytes();
+    name.len() == 16
+        && name.get(..bytes.len()) == Some(bytes)
+        && name[bytes.len()..].iter().all(|byte| *byte == 0)
+}
+
+fn macho_u32(data: &[u8], at: usize) -> Result<u32, String> {
+    let end = at
+        .checked_add(4)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    let slice = data
+        .get(at..end)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    Ok(u32::from_le_bytes(
+        slice.try_into().expect("four bytes were just checked"),
+    ))
+}
+
+fn macho_u64(data: &[u8], at: usize) -> Result<u64, String> {
+    let end = at
+        .checked_add(8)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    let slice = data
+        .get(at..end)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    Ok(u64::from_le_bytes(
+        slice.try_into().expect("eight bytes were just checked"),
+    ))
+}
+
+fn macho_put_u32(data: &mut [u8], at: usize, value: u32) -> Result<(), String> {
+    let end = at
+        .checked_add(4)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    let slice = data
+        .get_mut(at..end)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    slice.copy_from_slice(&value.to_le_bytes());
+    Ok(())
+}
+
+fn macho_put_u64(data: &mut [u8], at: usize, value: u64) -> Result<(), String> {
+    let end = at
+        .checked_add(8)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    let slice = data
+        .get_mut(at..end)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    slice.copy_from_slice(&value.to_le_bytes());
+    Ok(())
+}
+
+fn parse_macho(data: &[u8]) -> Result<MachO, String> {
+    if data.len() < 32 {
+        return Err("The macOS runtime is too small.".to_string());
+    }
+    if macho_u32(data, 0)? != MACHO_MAGIC_64 {
+        return Err("The macOS runtime is not a 64-bit Mach-O executable.".to_string());
+    }
+    let ncmds = macho_u32(data, 16)?;
+    let sizeofcmds = macho_u32(data, 20)?;
+    let header_end = 32usize
+        .checked_add(sizeofcmds as usize)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    if header_end > data.len() {
+        return Err("The macOS runtime is truncated.".to_string());
+    }
+    let mut segments = Vec::new();
+    let mut payload = None;
+    let mut first_section_offset = usize::MAX;
+    let mut has_signature = false;
+    let mut pos = 32usize;
+    for _ in 0..ncmds {
+        if pos.checked_add(8).is_none_or(|end| end > header_end) {
+            return Err("The macOS runtime has a malformed load command.".to_string());
+        }
+        let cmd = macho_u32(data, pos)?;
+        let cmdsize = macho_u32(data, pos + 4)? as usize;
+        if cmdsize < 8 {
+            return Err("The macOS runtime has a malformed load command.".to_string());
+        }
+        let end = pos
+            .checked_add(cmdsize)
+            .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+        if end > header_end {
+            return Err("The macOS runtime has a malformed load command.".to_string());
+        }
+        if cmd == MACHO_LC_CODE_SIGNATURE {
+            has_signature = true;
+        }
+        if cmd == MACHO_LC_SEGMENT_64 {
+            if cmdsize < MACHO_SEGMENT_COMMAND_SIZE {
+                return Err("The macOS runtime has a malformed segment.".to_string());
+            }
+            let mut segname = [0u8; 16];
+            segname.copy_from_slice(
+                data.get(pos + 8..pos + 24)
+                    .ok_or_else(|| "The macOS runtime is malformed.".to_string())?,
+            );
+            let vmaddr = macho_u64(data, pos + 24)?;
+            let vmsize = macho_u64(data, pos + 32)?;
+            let fileoff = macho_u64(data, pos + 40)?;
+            let filesize = macho_u64(data, pos + 48)?;
+            let nsects = macho_u32(data, pos + 64)? as usize;
+            let sections_end = MACHO_SEGMENT_COMMAND_SIZE
+                .checked_add(
+                    nsects
+                        .checked_mul(MACHO_SECTION_SIZE)
+                        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?,
+                )
+                .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+            if sections_end > cmdsize {
+                return Err("The macOS runtime has a malformed segment.".to_string());
+            }
+            for index in 0..nsects {
+                let section = pos + MACHO_SEGMENT_COMMAND_SIZE + index * MACHO_SECTION_SIZE;
+                let offset = macho_u32(data, section + 48)? as usize;
+                let size = macho_u64(data, section + 40)?;
+                if offset > 0 && offset < first_section_offset {
+                    first_section_offset = offset;
+                }
+                let mut sectname = [0u8; 16];
+                sectname.copy_from_slice(
+                    data.get(section..section + 16)
+                        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?,
+                );
+                if macho_name_is(&segname, "__TURTLY") && macho_name_is(&sectname, "__payload") {
+                    let size = usize::try_from(size)
+                        .map_err(|_| "The macOS runtime payload is too large.".to_string())?;
+                    payload = Some((offset, size));
+                }
+            }
+            segments.push(MachSegment {
+                cmd_offset: pos,
+                segname,
+                vmaddr,
+                vmsize,
+                fileoff,
+                filesize,
+            });
+        }
+        pos = end;
+    }
+    Ok(MachO {
+        ncmds,
+        sizeofcmds,
+        header_end,
+        first_section_offset,
+        segments,
+        payload,
+        has_signature,
+    })
+}
+
+fn macho_payload_range(data: &[u8]) -> Option<(usize, usize)> {
+    parse_macho(data).ok()?.payload
+}
+
+fn macho_page_size(data: &[u8]) -> usize {
+    match macho_u32(data, 4) {
+        Ok(0x0100_000c) => 0x4000,
+        _ => 0x1000,
+    }
+}
+
+fn align_up(value: usize, alignment: usize) -> Result<usize, String> {
+    if alignment == 0 {
+        return Err("The macOS runtime has an invalid alignment.".to_string());
+    }
+    value
+        .checked_add(alignment - 1)
+        .map(|value| value / alignment * alignment)
+        .ok_or_else(|| "The embedded app is too large for this computer.".to_string())
+}
+
+#[allow(dead_code)]
+fn macho_segment_size(payload_len: usize, page: usize) -> Result<usize, String> {
+    let aligned = align_up(payload_len.max(1), page)?;
+    Ok(aligned.max(0x4000))
+}
+
+#[allow(dead_code)]
+fn write_new_macho_segment(
+    data: &mut [u8],
+    at: usize,
+    vmaddr: u64,
+    size: usize,
+    fileoff: usize,
+    payload_len: usize,
+) -> Result<(), String> {
+    let fileoff = u32::try_from(fileoff)
+        .map_err(|_| "The macOS runtime is too large for an embedded app.".to_string())?;
+    macho_put_u32(data, at, MACHO_LC_SEGMENT_64)?;
+    macho_put_u32(data, at + 4, MACHO_NEW_COMMAND_SIZE as u32)?;
+    data.get_mut(at + 8..at + 24)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?
+        .copy_from_slice(&macho_name16("__TURTLY"));
+    macho_put_u64(data, at + 24, vmaddr)?;
+    macho_put_u64(data, at + 32, size as u64)?;
+    macho_put_u64(data, at + 40, fileoff as u64)?;
+    macho_put_u64(data, at + 48, size as u64)?;
+    macho_put_u32(data, at + 56, 1)?;
+    macho_put_u32(data, at + 60, 1)?;
+    macho_put_u32(data, at + 64, 1)?;
+    macho_put_u32(data, at + 68, 0)?;
+    let section = at + MACHO_SEGMENT_COMMAND_SIZE;
+    data.get_mut(section..section + 16)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?
+        .copy_from_slice(&macho_name16("__payload"));
+    data.get_mut(section + 16..section + 32)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?
+        .copy_from_slice(&macho_name16("__TURTLY"));
+    macho_put_u64(data, section + 32, vmaddr)?;
+    macho_put_u64(data, section + 40, payload_len as u64)?;
+    macho_put_u32(data, section + 48, fileoff)?;
+    macho_put_u32(data, section + 52, if payload_len < 16 { 0 } else { 4 })?;
+    macho_put_u32(data, section + 56, 0)?;
+    macho_put_u32(data, section + 60, 0)?;
+    macho_put_u32(data, section + 64, 0)?;
+    macho_put_u32(data, section + 68, 0)?;
+    macho_put_u32(data, section + 72, 0)?;
+    macho_put_u32(data, section + 76, 0)?;
+    Ok(())
+}
+
+#[allow(dead_code)]
+fn shift_macho_u32(
+    data: &mut [u8],
+    at: usize,
+    insert: u64,
+    end: u64,
+    shift: u64,
+) -> Result<(), String> {
+    let value = macho_u32(data, at)? as u64;
+    if value >= insert && value <= end {
+        let value = value
+            .checked_add(shift)
+            .ok_or_else(|| "The macOS runtime is too large for an embedded app.".to_string())?;
+        let value = u32::try_from(value)
+            .map_err(|_| "The macOS runtime is too large for an embedded app.".to_string())?;
+        macho_put_u32(data, at, value)?;
+    }
+    Ok(())
+}
+
+#[allow(dead_code)]
+fn shift_macho_u64(
+    data: &mut [u8],
+    at: usize,
+    insert: u64,
+    end: u64,
+    shift: u64,
+) -> Result<(), String> {
+    let value = macho_u64(data, at)?;
+    if value >= insert && value <= end {
+        let value = value
+            .checked_add(shift)
+            .ok_or_else(|| "The macOS runtime is too large for an embedded app.".to_string())?;
+        macho_put_u64(data, at, value)?;
+    }
+    Ok(())
+}
+
+#[allow(dead_code)]
+fn update_macho_offsets(
+    data: &mut [u8],
+    info: &MachO,
+    insert: u64,
+    end: u64,
+    shift: u64,
+) -> Result<(), String> {
+    let mut pos = 32usize;
+    for _ in 0..info.ncmds {
+        let cmd = macho_u32(data, pos)?;
+        let cmdsize = macho_u32(data, pos + 4)? as usize;
+        match cmd {
+            MACHO_LC_SEGMENT_64 => {}
+            MACHO_LC_SYMTAB => {
+                shift_macho_u32(data, pos + 8, insert, end, shift)?;
+                shift_macho_u32(data, pos + 16, insert, end, shift)?;
+            }
+            MACHO_LC_SYMSEG => shift_macho_u32(data, pos + 8, insert, end, shift)?,
+            MACHO_LC_DYSYMTAB => {
+                for offset in [32, 40, 48, 56, 64, 72] {
+                    shift_macho_u32(data, pos + offset, insert, end, shift)?;
+                }
+            }
+            MACHO_LC_TWOLEVEL_HINTS => shift_macho_u32(data, pos + 8, insert, end, shift)?,
+            MACHO_LC_CODE_SIGNATURE
+            | MACHO_LC_SEGMENT_SPLIT_INFO
+            | MACHO_LC_FUNCTION_STARTS
+            | MACHO_LC_DATA_IN_CODE
+            | MACHO_LC_DYLIB_CODE_SIGN_DRS
+            | MACHO_LC_LINKER_OPTIMIZATION_HINT
+            | MACHO_LC_DYLD_EXPORTS_TRIE
+            | MACHO_LC_DYLD_CHAINED_FIXUPS => shift_macho_u32(data, pos + 8, insert, end, shift)?,
+            MACHO_LC_ENCRYPTION_INFO | MACHO_LC_ENCRYPTION_INFO_64 => {
+                shift_macho_u32(data, pos + 8, insert, end, shift)?;
+            }
+            MACHO_LC_DYLD_INFO | MACHO_LC_DYLD_INFO_ONLY => {
+                for offset in [8, 16, 24, 32, 40] {
+                    shift_macho_u32(data, pos + offset, insert, end, shift)?;
+                }
+            }
+            MACHO_LC_MAIN => {}
+            MACHO_LC_NOTE => shift_macho_u64(data, pos + 24, insert, end, shift)?,
+            MACHO_LC_FILESET_ENTRY => shift_macho_u64(data, pos + 16, insert, end, shift)?,
+            _ => {}
+        }
+        pos = pos
+            .checked_add(cmdsize)
+            .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    }
+    Ok(())
+}
+
+#[allow(dead_code)]
+fn inject_macho_payload(data: &mut Vec<u8>, payload: &[u8]) -> Result<(), String> {
+    let info = parse_macho(data)?;
+    if info.payload.is_some() {
+        return Err("This Turtly binary already contains an exported app.".to_string());
+    }
+    let linkedit = info
+        .segments
+        .iter()
+        .find(|segment| macho_name_is(&segment.segname, "__LINKEDIT"))
+        .ok_or_else(|| "The macOS runtime has no __LINKEDIT segment.".to_string())?;
+    let insert = usize::try_from(linkedit.fileoff)
+        .map_err(|_| "The macOS runtime is too large for an embedded app.".to_string())?;
+    if insert > data.len() || insert == 0 {
+        return Err("The macOS runtime has a malformed __LINKEDIT segment.".to_string());
+    }
+    let command_at = linkedit.cmd_offset;
+    let command_end = command_at
+        .checked_add(MACHO_NEW_COMMAND_SIZE)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    let new_header_end = info
+        .header_end
+        .checked_add(MACHO_NEW_COMMAND_SIZE)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    if info.first_section_offset == usize::MAX || new_header_end > info.first_section_offset {
+        return Err(
+            "This macOS runtime has no room for an embedded app. Rebuild Turtly with extra header padding, then export again."
+                .to_string(),
+        );
+    }
+    if command_end > insert {
+        return Err("The macOS runtime has a malformed header.".to_string());
+    }
+    for segment in &info.segments {
+        if !std::ptr::eq(segment, linkedit) {
+            let end = segment
+                .fileoff
+                .checked_add(segment.filesize)
+                .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+            if end > insert as u64 {
+                return Err("The macOS runtime has a malformed segment layout.".to_string());
+            }
+        }
+    }
+    let page = macho_page_size(data);
+    let shift = macho_segment_size(payload.len(), page)?;
+    let old_linkedit_vmaddr = linkedit.vmaddr;
+    let old_linkedit_fileoff = linkedit.fileoff;
+    let old_linkedit_filesize = linkedit.filesize;
+    let old_linkedit_vmsize = linkedit.vmsize;
+    let new_linkedit_vmaddr = old_linkedit_vmaddr
+        .checked_add(shift as u64)
+        .ok_or_else(|| "The macOS runtime is too large for an embedded app.".to_string())?;
+    let new_linkedit_fileoff = old_linkedit_fileoff
+        .checked_add(shift as u64)
+        .ok_or_else(|| "The macOS runtime is too large for an embedded app.".to_string())?;
+    let mut out = Vec::with_capacity(
+        data.len()
+            .checked_add(shift)
+            .ok_or_else(|| "The embedded app is too large for this computer.".to_string())?,
+    );
+    out.extend_from_slice(&data[..insert]);
+    out.extend_from_slice(payload);
+    out.resize(insert + shift, 0);
+    out.extend_from_slice(&data[insert..]);
+    macho_put_u32(
+        &mut out,
+        16,
+        info.ncmds
+            .checked_add(1)
+            .ok_or_else(|| "The macOS runtime is malformed.".to_string())?,
+    )?;
+    macho_put_u32(
+        &mut out,
+        20,
+        info.sizeofcmds
+            .checked_add(MACHO_NEW_COMMAND_SIZE as u32)
+            .ok_or_else(|| "The macOS runtime is malformed.".to_string())?,
+    )?;
+    macho_put_u64(&mut out, command_at + 24, new_linkedit_vmaddr)?;
+    macho_put_u64(&mut out, command_at + 32, old_linkedit_vmsize)?;
+    macho_put_u64(&mut out, command_at + 40, new_linkedit_fileoff)?;
+    macho_put_u64(&mut out, command_at + 48, old_linkedit_filesize)?;
+    for segment in &info.segments {
+        if !std::ptr::eq(segment, linkedit) && segment.fileoff >= old_linkedit_fileoff {
+            macho_put_u64(
+                &mut out,
+                segment.cmd_offset + 40,
+                segment.fileoff.checked_add(shift as u64).ok_or_else(|| {
+                    "The macOS runtime is too large for an embedded app.".to_string()
+                })?,
+            )?;
+            if segment.vmaddr >= old_linkedit_vmaddr {
+                macho_put_u64(
+                    &mut out,
+                    segment.cmd_offset + 24,
+                    segment.vmaddr.checked_add(shift as u64).ok_or_else(|| {
+                        "The macOS runtime is too large for an embedded app.".to_string()
+                    })?,
+                )?;
+            }
+        }
+    }
+    let range_end = old_linkedit_fileoff
+        .checked_add(old_linkedit_filesize)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    update_macho_offsets(
+        &mut out,
+        &info,
+        old_linkedit_fileoff,
+        range_end,
+        shift as u64,
+    )?;
+    out.copy_within(
+        command_at..info.header_end,
+        command_at + MACHO_NEW_COMMAND_SIZE,
+    );
+    write_new_macho_segment(
+        &mut out,
+        command_at,
+        old_linkedit_vmaddr,
+        shift,
+        insert,
+        payload.len(),
+    )?;
+    *data = out;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn strip_macho_signature(data: &[u8]) -> Result<Vec<u8>, String> {
+    if !parse_macho(data)?.has_signature {
+        return Ok(data.to_vec());
+    }
+    let dir = unique_temp_dir("strip")?;
+    let path = dir.join("turtly-runtime");
+    let result = (|| {
+        fs::write(&path, data).map_err(|e| format!("I couldn't prepare the runtime: {e}"))?;
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("I couldn't prepare the runtime: {e}"))?;
+        let output = Command::new("codesign")
+            .arg("--remove-signature")
+            .arg(&path)
+            .output()
+            .map_err(|e| format!("I couldn't run `codesign`: {e}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "`codesign` couldn't prepare the runtime: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        fs::read(&path).map_err(|e| format!("I couldn't read the runtime: {e}"))
+    })();
+    fs::remove_dir_all(&dir).ok();
+    result
+}
+
+#[cfg(target_os = "macos")]
+fn sign_macho_bytes(data: &[u8], identity: &str) -> Result<Vec<u8>, String> {
+    let dir = unique_temp_dir("sign")?;
+    let path = dir.join("turtly-runtime");
+    let result = (|| {
+        fs::write(&path, data)
+            .map_err(|e| format!("I couldn't prepare the runtime for signing: {e}"))?;
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+            .map_err(|e| format!("I couldn't prepare the runtime for signing: {e}"))?;
+        let output = Command::new("codesign")
+            .args(["--force", "--sign", identity])
+            .arg(&path)
+            .output()
+            .map_err(|e| {
+                format!(
+                    "I couldn't run `codesign` to sign the app: {e}. Install the macOS command line tools or export without signing."
+                )
+            })?;
+        if !output.status.success() {
+            return Err(format!(
+                "`codesign` couldn't sign the app: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        fs::read(&path).map_err(|e| format!("I couldn't read the signed app: {e}"))
+    })();
+    fs::remove_dir_all(&dir).ok();
+    result
+}
+
+#[cfg(target_os = "macos")]
+fn macos_app_binary(data: Vec<u8>, payload: &[u8], identity: &str) -> Result<Vec<u8>, String> {
+    let stripped = strip_macho_signature(&data)?;
+    let mut injected = stripped;
+    inject_macho_payload(&mut injected, payload)?;
+    sign_macho_bytes(&injected, identity)
+}
+
+fn read_macho_payload(file: &mut File, size: u64) -> Result<Option<Vec<u8>>, String> {
+    if size < 32 {
+        return Ok(None);
+    }
+    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    let mut header = [0u8; 32];
+    file.read_exact(&mut header)
+        .map_err(|e| format!("I couldn't read the app header: {e}"))?;
+    if u32::from_le_bytes(header[0..4].try_into().expect("four bytes")) != MACHO_MAGIC_64 {
+        return Ok(None);
+    }
+    let sizeofcmds = u32::from_le_bytes(header[20..24].try_into().expect("four bytes"));
+    let commands_len = 32usize
+        .checked_add(sizeofcmds as usize)
+        .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
+    if commands_len > 1024 * 1024 || commands_len as u64 > size {
+        return Ok(None);
+    }
+    let mut commands = vec![0u8; commands_len];
+    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+    file.read_exact(&mut commands)
+        .map_err(|e| format!("I couldn't read the app commands: {e}"))?;
+    let Some((offset, length)) = macho_payload_range(&commands) else {
+        return Ok(None);
+    };
+    let end = (offset as u64)
+        .checked_add(length as u64)
+        .ok_or_else(|| "The embedded app is damaged.".to_string())?;
+    if end > size {
+        return Err("The embedded app is truncated or damaged.".to_string());
+    }
+    file.seek(SeekFrom::Start(offset as u64))
+        .map_err(|e| e.to_string())?;
+    let mut payload = vec![0u8; length];
+    file.read_exact(&mut payload)
+        .map_err(|e| format!("I couldn't read the embedded app: {e}"))?;
+    Ok(Some(payload))
+}
+
 pub fn read_embedded_payload(exe: &Path) -> Result<Option<Vec<u8>>, String> {
     let mut file =
         File::open(exe).map_err(|e| format!("I couldn't open `{}`: {e}", exe.display()))?;
@@ -389,6 +994,9 @@ pub fn read_embedded_payload(exe: &Path) -> Result<Option<Vec<u8>>, String> {
         .metadata()
         .map_err(|e| format!("I couldn't inspect `{}`: {e}", exe.display()))?
         .len();
+    if let Some(payload) = read_macho_payload(&mut file, size)? {
+        return Ok(Some(payload));
+    }
     if size < TRAILER_LEN {
         return Ok(None);
     }
@@ -434,53 +1042,23 @@ fn runtime_bytes(runtime: &Path) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-#[cfg(target_os = "macos")]
-fn sign_runtime_bytes(data: &[u8], identity: &str) -> Result<Vec<u8>, String> {
-    let dir = unique_temp_dir("sign")?;
-    let path = dir.join("turtly-runtime");
-    let result = (|| {
-        fs::write(&path, data)
-            .map_err(|e| format!("I couldn't prepare the runtime for signing: {e}"))?;
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
-            .map_err(|e| format!("I couldn't prepare the runtime for signing: {e}"))?;
-        let output = Command::new("codesign")
-            .args(["--force", "--sign", identity])
-            .arg(&path)
-            .output()
-            .map_err(|e| {
-                format!(
-                    "I couldn't run `codesign` to sign the app: {e}. Install the macOS command line tools or export without signing."
-                )
-            })?;
-        if !output.status.success() {
-            return Err(format!(
-                "`codesign` couldn't sign the app: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ));
-        }
-        fs::read(&path).map_err(|e| format!("I couldn't read the signed runtime: {e}"))
-    })();
-    fs::remove_dir_all(&dir).ok();
-    result
-}
-
 fn app_binary_signed(
     runtime: &Path,
     payload: &[u8],
     sign: Option<&str>,
 ) -> Result<Vec<u8>, String> {
-    let mut data = runtime_bytes(runtime)?;
+    let data = runtime_bytes(runtime)?;
     #[cfg(target_os = "macos")]
     {
-        data = sign_runtime_bytes(&data, sign.unwrap_or("-"))?;
+        macos_app_binary(data, payload, sign.unwrap_or("-"))
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = sign;
+        let mut data = data;
+        append_payload_bytes(&mut data, payload);
+        Ok(data)
     }
-    append_payload_bytes(&mut data, payload);
-    Ok(data)
 }
 
 pub fn app_binary(runtime: &Path, payload: &[u8]) -> Result<Vec<u8>, String> {
@@ -1855,4 +2433,144 @@ pub fn create_project(dir: &Path, display_name: &str) -> Result<Vec<PathBuf>, St
         written.push(path);
     }
     Ok(written)
+}
+
+#[cfg(test)]
+mod macho_tests {
+    use super::*;
+
+    fn put32(data: &mut [u8], at: usize, value: u32) {
+        data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn put64(data: &mut [u8], at: usize, value: u64) {
+        data[at..at + 8].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn put_name(data: &mut [u8], at: usize, text: &str) {
+        data[at..at + 16].copy_from_slice(&macho_name16(text));
+    }
+
+    fn sample_macho() -> Vec<u8> {
+        let mut data = vec![0u8; 0x4000];
+        put32(&mut data, 0, MACHO_MAGIC_64);
+        put32(&mut data, 4, 0x0100_000c);
+        put32(&mut data, 8, 0);
+        put32(&mut data, 12, 2);
+        put32(&mut data, 16, 3);
+        put32(&mut data, 20, 152 + 72 + 24);
+        put32(&mut data, 24, 0);
+        put32(&mut data, 28, 0);
+
+        let text = 32;
+        put32(&mut data, text, MACHO_LC_SEGMENT_64);
+        put32(&mut data, text + 4, 152);
+        put_name(&mut data, text + 8, "__TEXT");
+        put64(&mut data, text + 24, 0x1_0000_0000);
+        put64(&mut data, text + 32, 0x2000);
+        put64(&mut data, text + 40, 0);
+        put64(&mut data, text + 48, 0x2000);
+        put32(&mut data, text + 56, 5);
+        put32(&mut data, text + 60, 5);
+        put32(&mut data, text + 64, 1);
+        put32(&mut data, text + 68, 0);
+
+        let section = text + 72;
+        put_name(&mut data, section, "__text");
+        put_name(&mut data, section + 16, "__TEXT");
+        put64(&mut data, section + 32, 0x1_0000_1000);
+        put64(&mut data, section + 40, 0x100);
+        put32(&mut data, section + 48, 0x1000);
+        put32(&mut data, section + 52, 4);
+        put32(&mut data, section + 56, 0);
+        put32(&mut data, section + 60, 0);
+        put32(&mut data, section + 64, 0x8000_0400);
+        put32(&mut data, section + 68, 0);
+        put32(&mut data, section + 72, 0);
+        put32(&mut data, section + 76, 0);
+
+        let edit = 184;
+        put32(&mut data, edit, MACHO_LC_SEGMENT_64);
+        put32(&mut data, edit + 4, 72);
+        put_name(&mut data, edit + 8, "__LINKEDIT");
+        put64(&mut data, edit + 24, 0x1_0000_2000);
+        put64(&mut data, edit + 32, 0x2000);
+        put64(&mut data, edit + 40, 0x2000);
+        put64(&mut data, edit + 48, 0x2000);
+        put32(&mut data, edit + 56, 1);
+        put32(&mut data, edit + 60, 1);
+        put32(&mut data, edit + 64, 0);
+        put32(&mut data, edit + 68, 0);
+
+        let symtab = 256;
+        put32(&mut data, symtab, MACHO_LC_SYMTAB);
+        put32(&mut data, symtab + 4, 24);
+        put32(&mut data, symtab + 8, 0x2100);
+        put32(&mut data, symtab + 12, 1);
+        put32(&mut data, symtab + 16, 0x2200);
+        put32(&mut data, symtab + 20, 16);
+
+        data[0x1000] = 0xc3;
+        data
+    }
+
+    #[test]
+    fn macho_payload_segment_is_inserted_before_linkedit() {
+        let original = sample_macho();
+        let mut data = original.clone();
+        let payload = b"Turtly payload 1234567890";
+        inject_macho_payload(&mut data, payload).unwrap();
+
+        assert_eq!(data.len(), original.len() + 0x4000);
+        assert_eq!(&data[0x2000..0x2000 + payload.len()], payload);
+        assert!(data[0x2000 + payload.len()..0x6000]
+            .iter()
+            .all(|byte| *byte == 0));
+
+        let info = parse_macho(&data).unwrap();
+        assert_eq!(info.ncmds, 4);
+        assert_eq!(info.payload, Some((0x2000, payload.len())));
+        let linkedit = info
+            .segments
+            .iter()
+            .find(|segment| macho_name_is(&segment.segname, "__LINKEDIT"))
+            .unwrap();
+        assert_eq!(linkedit.vmaddr, 0x1_0000_6000);
+        assert_eq!(linkedit.vmsize, 0x2000);
+        assert_eq!(linkedit.fileoff, 0x6000);
+        assert_eq!(linkedit.filesize, 0x2000);
+        let turtle = info
+            .segments
+            .iter()
+            .find(|segment| macho_name_is(&segment.segname, "__TURTLY"))
+            .unwrap();
+        assert_eq!(turtle.vmaddr, 0x1_0000_2000);
+        assert_eq!(turtle.vmsize, 0x4000);
+        assert_eq!(turtle.fileoff, 0x2000);
+        assert_eq!(turtle.filesize, 0x4000);
+
+        let symtab = 32 + 152 + 152 + 72;
+        assert_eq!(macho_u32(&data, symtab).unwrap(), MACHO_LC_SYMTAB);
+        assert_eq!(macho_u32(&data, symtab + 8).unwrap(), 0x6100);
+        assert_eq!(macho_u32(&data, symtab + 16).unwrap(), 0x6200);
+    }
+
+    #[test]
+    fn macho_payload_round_trips_through_read_embedded_payload() {
+        let mut data = sample_macho();
+        let payload = b"Turtly payload 1234567890";
+        inject_macho_payload(&mut data, payload).unwrap();
+        let path = std::env::temp_dir().join(format!(
+            "turtly-macho-{}-{}.bin",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::write(&path, &data).unwrap();
+        let read = read_embedded_payload(&path).unwrap();
+        fs::remove_file(&path).ok();
+        assert_eq!(read.as_deref(), Some(payload.as_slice()));
+    }
 }

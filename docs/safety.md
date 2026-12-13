@@ -75,9 +75,11 @@ process level.
 
 - The embedded payload is source plus manifest data, not native code. The
   runtime compiles it at startup.
-- The payload trailer stores the payload length, CRC32, permission flags, and a
-  magic marker. A missing or damaged payload is rejected with a friendly error.
-- Export copies the current runtime and appends the payload. It does not execute
+- On Linux and Windows the payload trailer stores the payload length, CRC32, a
+  reserved word, and a magic marker. Permissions travel inside the encoded
+  payload. On macOS the payload is stored in a read-only `__TURTLY` Mach-O
+  segment. A missing or damaged payload is rejected with a friendly error.
+- Export copies the current runtime and embeds the payload. It does not execute
   the app during export.
 - The deb, tar.gz, ZIP, AppImage, and AUR outputs are generated from in-memory
   bytes and fixed metadata. Names are sanitised before they reach a package

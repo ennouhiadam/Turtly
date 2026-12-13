@@ -1,8 +1,9 @@
 # Turtly documentation
 
 This guide covers the command line, project files, desktop integration, the
-Rust API, packaging, testing, and the repository layout. The language itself is
-specified in [docs/spec.md](docs/spec.md), and the tutorial starts in
+Rust API, packaging, testing, and the repository layout. To install Turtly,
+follow the Install section of [readme.md](readme.md#install). The language
+itself is specified in [docs/spec.md](docs/spec.md), and the tutorial starts in
 [tutorial.md](tutorial.md).
 
 ## Command line
@@ -237,12 +238,14 @@ provide its own host without changing the language core.
 
 `turtly export` compiles the source to check it, reads the nearby
 `turtly.toml`, and embeds the source, manifest data, and permissions in a copy of
-the runtime binary. The embedded payload ends with a length, CRC32, flags, and
-the marker `TURTLYEMBED0001`.
+the runtime binary. On Linux and Windows the payload is appended and ends with a
+checked trailer holding its length and CRC32, then a reserved word and the
+marker `TURTLYEMBED0001`. On macOS the payload lives in a read-only `__TURTLY`
+Mach-O segment so the finished executable can be signed as a whole.
 
 Formats:
 
-- `app` copies the current runtime and appends the payload. The result is one
+- `app` copies the current runtime and embeds the payload. The result is one
   executable file. `--out` defaults to the sanitised app id.
 - `zip` contains the runnable binary, `README.txt`, desktop and MIME files,
   Linux and Windows install helpers, the app icon, the turtle document icon, and
@@ -268,12 +271,14 @@ name is `application-x-turtly`. The app icon uses the sanitised app id. The
 Windows registry helper points `.trtl` files at the installed app and uses the
 turtle `.ico` file for the file type.
 
-On macOS, every exported app binary gets an ad-hoc signature with `codesign
---force --sign -` before the payload is appended. That keeps the signature valid
-and the payload trailer at the end of the file. Pass `--sign "Developer ID
-Application: ..."` with `--format app` to use a real identity. `--sign` is valid
-only for app exports on macOS. An unsigned or ad-hoc app downloaded from the
-internet must be allowed in System Settings, Privacy & Security.
+On macOS, `turtly export` removes any existing signature from the runtime,
+inserts the payload in a `__TURTLY,__payload` segment before `__LINKEDIT`,
+updates the affected load-command offsets, and then signs the finished file with
+`codesign --force --sign -`. Signing happens last, so the signature covers the
+payload and the whole Mach-O image. Pass `--sign "Developer ID Application:
+..."` with `--format app` to use a real identity. `--sign` is valid only for app
+exports on macOS. An unsigned or ad-hoc app downloaded from the internet must be
+allowed in System Settings, Privacy & Security.
 
 `turtly info <file>` prints the embedded app name, id, version, entry, and
 granted permissions. It also reports the instruction count for a plain `.trtl`
@@ -313,7 +318,7 @@ bench/            benchmark programs, harness, method, and results
 assets/           embedded app and file icons
 editors/vscode/   VS Code and VSCodium extension
 packaging/        pinned AppImage runtime and its license
-docs/             specification, tutorial support, decisions, safety, and design
+docs/             specification, safety, icons, and app-layer design
 .githooks/        pre-commit and pre-push hygiene checks
 .github/          continuous integration workflow
 ```

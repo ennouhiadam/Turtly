@@ -309,9 +309,9 @@ other is a non-negative whole number. Text repetition may not exceed 64 MiB.
 `==` compares values. Numbers compare by numeric value across `int` and
 `float`; dictionaries compare deeply, and keyed dictionaries compare by
 key-value pairs regardless of insertion order. Other different types are
-unequal. `!=` is not-equal. A single `=` is only valid in a `let` or `const`
-declaration and in a named argument. Writing `=` in a condition is a friendly
-error that asks for `==`.
+unequal. `!=` is not-equal. A single `=` is only valid in a declaration or a
+named argument. Writing `=` in a condition is a friendly error that asks for
+`==`.
 
 Ordering comparisons work only between two numbers, two text values, or two
 paths.
@@ -326,7 +326,7 @@ rules are:
 - `null` is false.
 - `false` is false.
 - zero is false.
-- empty text, empty path, and empty dictionary are false.
+- empty text, empty path, empty dictionary, and empty range are false.
 - everything else is true.
 
 ## 10. Variables, constants, scope, and global
@@ -397,9 +397,11 @@ Only a dictionary item can be changed with a bare `=` after an index:
 cannot be changed after they are declared.
 
 `path name = value;` declares a path variable. The value must be text. A path
-variable can be updated with another `path name = value;` declaration. `path`
-and `dict` names cannot be updated with `let`. A `const` declaration cannot
-declare a `path`, and a path cannot be made constant.
+variable can be updated with another `path name = value;` declaration. The
+`dict` and `path` keywords choose how a value is created; they are not permanent
+types. A later `let` with the same name can bind a new value of any type, and a
+later `dict` or `path` declaration can replace it again. A `const` declaration
+cannot declare a `path`, and a path cannot be made constant.
 
 ## 11. Statements
 
@@ -573,8 +575,8 @@ given, including embedded newlines.
 end of input it raises a friendly runtime error. The host may deny input
 permission, in which case input raises a friendly runtime error.
 
-`random(dictionary)` picks one value from a positional dictionary or one
-key-value value from a keyed dictionary. `random(text)` picks one character.
+`random(dictionary)` picks one value from a positional dictionary or one value
+from a keyed dictionary. `random(text)` picks one character.
 `random(a, b)` includes both whole-number bounds. If either bound is a decimal
 number, the result is a decimal number. The first bound must be no bigger than
 the second. Randomness uses a clock- and process-seeded generator built from the

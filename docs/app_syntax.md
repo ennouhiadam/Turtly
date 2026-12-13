@@ -738,7 +738,7 @@ Other limits:
 - simultaneous audio players: 8.
 
 Limits produce friendly errors, not panics. The numbers may be adjusted after
-profiling, but they may not grow without a decision in `docs/decisions.md`.
+profiling, but they may not grow without a documented design review.
 
 ### Core widgets
 
