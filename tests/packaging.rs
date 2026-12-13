@@ -4,8 +4,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(target_os = "linux")]
+use turtly::packaging::EMBED_MAGIC;
 use turtly::packaging::{
-    decode_payload, encode_payload, executable_name, sha256_hex, AppInfo, Permissions, EMBED_MAGIC,
+    decode_payload, encode_payload, executable_name, sha256_hex, AppInfo, Permissions,
 };
 
 fn bin() -> &'static str {
@@ -347,6 +349,7 @@ fn zip_contains_the_app_and_per_os_install_helpers() {
     fs::remove_dir_all(&dir).ok();
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn tar_gz_contains_the_app_associations_and_install_helper() {
     let dir = unique("targz");
@@ -595,11 +598,13 @@ fn payload_and_permissions_round_trip() {
     assert!(decode_payload(&bytes[..4]).is_err());
 }
 
+#[cfg(target_os = "linux")]
 fn cstr(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
     String::from_utf8_lossy(&bytes[..end]).to_string()
 }
 
+#[cfg(target_os = "linux")]
 fn octal(bytes: &[u8]) -> usize {
     let text = String::from_utf8_lossy(bytes);
     let text = text.trim_matches(|c: char| c == '\0' || c == ' ');
@@ -625,6 +630,7 @@ fn parse_ar(data: &[u8]) -> Vec<(String, Vec<u8>)> {
     out
 }
 
+#[cfg(target_os = "linux")]
 fn parse_tar(data: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     let mut pos = 0usize;
@@ -658,6 +664,7 @@ fn entry_bytes<'a>(entries: &'a [(String, Vec<u8>)], name: &str) -> &'a [u8] {
         .unwrap_or_else(|| panic!("archive should contain `{name}`"))
 }
 
+#[cfg(target_os = "linux")]
 fn gunzip(data: &[u8]) -> Vec<u8> {
     assert_eq!(&data[..2], &[0x1f, 0x8b]);
     assert_eq!(data[2], 8);
