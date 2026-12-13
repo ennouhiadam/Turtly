@@ -371,6 +371,7 @@ fn get_text(bytes: &[u8], pos: &mut usize, what: &str) -> Result<String, String>
         .map_err(|_| format!("The embedded app has a {what} that isn't valid UTF-8."))
 }
 
+#[cfg(not(target_os = "macos"))]
 fn append_payload_bytes(data: &mut Vec<u8>, payload: &[u8]) {
     let len = payload.len() as u64;
     let crc = crc32(payload);
