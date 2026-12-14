@@ -103,6 +103,9 @@ user:
 - Rust is optional. The installer can fetch the official rustup installer with
   a verified checksum for development work; Turtly itself does not need Rust.
 
+The Linux installer needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Linux
+Mint 21, and later releases).
+
 Check the install:
 
 ```sh
