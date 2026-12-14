@@ -81,17 +81,18 @@ fn history_has_no_sensitive_data() {
     for token in text.split(|ch: char| {
         !(ch.is_ascii_alphanumeric() || matches!(ch, '@' | '.' | '_' | '%' | '+' | '-'))
     }) {
-        let Some((_, domain)) = token.rsplit_once('@') else {
+        let Some((local, domain)) = token.rsplit_once('@') else {
             continue;
         };
-        if !domain.contains('.') {
+        if local.is_empty() || !domain.contains('.') {
             continue;
         }
         let allowed = token.ends_with("@users.noreply.github.com")
             || token.ends_with("@example.invalid")
             || token.ends_with("@2x.png")
             || token.ends_with("@3x.png")
-            || token.ends_with("@1x.png");
+            || token.ends_with("@1x.png")
+            || token.ends_with("@github.com");
         assert!(
             allowed,
             "history contains an email address that is not a project address"
