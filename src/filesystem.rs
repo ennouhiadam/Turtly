@@ -399,7 +399,11 @@ mod tests {
         let trash = temp_dir("trash");
         trash_into(&root.join("notes.txt"), "notes.txt", &trash).unwrap();
         assert!(!root.join("notes.txt").exists());
-        assert!(trash.join("files/notes.txt").exists());
+        if cfg!(target_os = "macos") {
+            assert!(trash.join("notes.txt").exists());
+        } else {
+            assert!(trash.join("files/notes.txt").exists());
+        }
         if cfg!(target_os = "linux") {
             assert!(trash.join("info/notes.txt.trashinfo").exists());
         }
