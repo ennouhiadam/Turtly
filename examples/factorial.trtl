@@ -3,5 +3,5 @@ func factorial(n):
         return 1;
     return n * factorial(n - 1);
 
-for n in range(0, 6):
+for n in range(0, 5):
     output.nl(str(n) + "! = " + factorial(n));

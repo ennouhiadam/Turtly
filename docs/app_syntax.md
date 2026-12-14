@@ -464,8 +464,8 @@ Repeated widgets use `for`:
 ```text
 for row in rows:
     row item_row spacing 8:
-        text item_name row[0];
-        text item_score str(row[1]);
+        text item_name row[1];
+        text item_score str(row[2]);
 ```
 
 Each generated widget name gets `_<index>` appended, for example
@@ -694,12 +694,14 @@ keyboard layout may produce a character from a different physical key.
 GUI apps add these manifest permissions:
 
 ```toml
-permissions = ["console", "gui", "input", "storage", "audio", "network"]
+permissions = ["console", "gui", "input", "storage", "filesystem", "audio", "network"]
 ```
 
 - `gui`: create and render a window. Required for every GUI app.
 - `input`: read keyboard and mouse events and use synthetic input.
 - `storage`: local save/load and MediaUpload.
+- `filesystem`: path file methods that read, write, list, and trash files chosen
+  by the program.
 - `audio`: play audio with AudioPlayer.
 - `network`: remote video, maps, YouTube, and remote PDFs.
 
@@ -985,7 +987,7 @@ Options: `interval`, `repeat`, `running`, `on tick`. `start timer_name;`,
 ```text
 media_upload photo accept ["image/png", "image/jpeg"] multiple false:
     on files:
-        set selected_photo = files[0];
+        set selected_photo = files[1];
 ```
 
 Options: `accept`, `multiple`, `max_size`, `on files`. Requires `storage`. The

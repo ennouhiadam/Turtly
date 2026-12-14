@@ -51,7 +51,7 @@ name = "My App"
 id = "my-app"
 version = "0.1.0"
 entry = "main.trtl"
-permissions = ["console", "input"]
+permissions = ["console", "input", "filesystem"]
 ```
 
 Fields:
@@ -62,9 +62,10 @@ Fields:
   letters, digits, and hyphens.
 - `version` is the package version. It defaults to `0.1.0`.
 - `entry` records the entry filename in package metadata.
-- `permissions` is a list containing `console` and/or `input`. An omitted list
-  means both permissions. `console` is always required for the console runtime.
-  `--no-input` removes input permission for an export.
+- `permissions` is a list containing `console`, `input`, and/or `filesystem`.
+  An omitted list means `console` and `input`. `console` is always required for
+  the console runtime. `--no-input` removes input permission for an export.
+  `filesystem` is off unless listed, and it enables the path file methods.
 
 The TOML reader accepts one `key = value` pair per line. Text values use single
 or double quotes. The permissions value is a bracketed list of quoted names.
@@ -109,8 +110,9 @@ iteration. `stop` ends the whole program immediately.
 Whole numbers are `int` and decimal numbers are `float`. `/` always gives a
 decimal number, `~/` is whole division, and `**` keeps a whole result when both
 sides are whole and the exponent is not negative. Dictionaries use plain names:
-after `dict fruits = ["apple"];`, write `fruits`, `fruits[0]`, and
-`fruits.add("pear")`. Keyed dictionaries use `["name": value]` literals and
+after `dict fruits = ["apple"];`, write `fruits`, `fruits[1]`, and
+`fruits.add("pear")`. Positions start at 1, and negative positions count from
+the end. Keyed dictionaries use `["name": value]` literals and
 `fruits["name"]` lookups. `const name = value;` makes a read-only binding, and
 a constant dictionary is deeply read-only. Text methods return new text, for
 example `"hello".up()` and `"banana".count("an")`.
@@ -163,8 +165,8 @@ Run and Check commands that call the real `turtly` binary in the integrated
 terminal. The extension checks `PATH` and common per-user install locations; set
 `turtly.executablePath` when the binary lives somewhere else.
 
-The [Turtly 26.50
-installer](https://github.com/ennouhiadam/Turtly/releases/tag/v26.50) installs
+The [Turtly 26.51
+installer](https://github.com/ennouhiadam/Turtly/releases/tag/v26.51) installs
 the bundled VSIX with `codium` or `code` when either command is available. If
 neither is found, it saves the VSIX next to the install log so you can install
 it later.
@@ -175,14 +177,14 @@ library and pass it to the editor:
 ```sh
 cd editors/vscode
 python3 build_vsix.py
-code --install-extension dist/turtly-0.1.2.vsix
+code --install-extension dist/turtly-0.1.3.vsix
 ```
 
-For VSCodium, use `codium --install-extension dist/turtly-0.1.2.vsix`. When
+For VSCodium, use `codium --install-extension dist/turtly-0.1.3.vsix`. When
 VSCodium is installed from Flatpak, use:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.2.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
 ```
 
 VSCodium searches [Open VSX](https://open-vsx.org), not the Visual Studio
@@ -328,7 +330,7 @@ checksum, and run a minimal stable-profile install.
 `--no-extension`, and `--help` are the other command-line options. The installer
 never requests administrator rights. Release builds for Linux, Windows, macOS
 Apple Silicon, and macOS Intel are attached to the
-[v26.50 release](https://github.com/ennouhiadam/Turtly/releases/tag/v26.50).
+[v26.51 release](https://github.com/ennouhiadam/Turtly/releases/tag/v26.51).
 
 ## Repository layout
 
@@ -342,6 +344,7 @@ src/
   vm.rs           bytecode interpreter, superinstructions, runtime errors
   value.rs        values, display rules, equality, path normalisation
   host.rs         Host trait, StdioHost, InMemoryHost
+  filesystem.rs   path create, read, write, list, and trash support
   error.rs        friendly error type
   limits.rs       call, parse, dictionary, and text limits
   cli.rs          command-line dispatch and export orchestration

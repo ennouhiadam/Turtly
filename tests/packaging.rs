@@ -585,6 +585,7 @@ fn payload_and_permissions_round_trip() {
         permissions: Permissions {
             console: true,
             input: false,
+            filesystem: true,
         },
     };
     let bytes = encode_payload(&info, "output.nl(\"round\");\n");
@@ -594,6 +595,7 @@ fn payload_and_permissions_round_trip() {
     assert_eq!(decoded.info.version, info.version);
     assert!(!decoded.info.permissions.input);
     assert!(decoded.info.permissions.console);
+    assert!(decoded.info.permissions.filesystem);
     assert_eq!(decoded.source, "output.nl(\"round\");\n");
     assert!(decode_payload(&bytes[..4]).is_err());
 }

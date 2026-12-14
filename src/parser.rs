@@ -327,8 +327,11 @@ impl Parser {
         let line = self.line();
         self.advance();
         let is_dict = self.eat(&TokenKind::Dict);
+        let is_path = !is_dict && self.eat(&TokenKind::Path);
         let name = self.expect_name(if is_dict {
             "a constant dictionary"
+        } else if is_path {
+            "a constant path"
         } else {
             "a constant"
         })?;
@@ -345,7 +348,11 @@ impl Parser {
             self.parse_expression()?
         };
         self.finish_simple()?;
-        Ok(Stmt::new(StmtKind::Const { name, value }, line))
+        if is_path {
+            Ok(Stmt::new(StmtKind::ConstPath { name, value }, line))
+        } else {
+            Ok(Stmt::new(StmtKind::Const { name, value }, line))
+        }
     }
 
     fn parse_global(&mut self) -> Result<Stmt, Error> {
@@ -1027,6 +1034,19 @@ impl Parser {
                     let line = self.line();
                     self.advance();
                     let member = self.expect_name("a dotted name")?;
+                    let method = if member == "file" && self.check(&TokenKind::Dot) {
+                        self.advance();
+                        let action = self.expect_name("`create` or `trash` after `.file`")?;
+                        if action != "create" && action != "trash" {
+                            return Err(self.error_at(
+                                line,
+                                "A path's `file` group only has `create(...)` and `trash(...)`.",
+                            ));
+                        }
+                        format!("file.{action}")
+                    } else {
+                        member.clone()
+                    };
                     match expr.kind {
                         ExprKind::Var(ref name) if name == "call" => {
                             expr = self.parse_call(member, line)?;
@@ -1052,7 +1072,7 @@ impl Parser {
                             expr = Expr::new(
                                 ExprKind::MethodCall {
                                     receiver: Box::new(expr),
-                                    method: member,
+                                    method,
                                     args: args.into_iter().map(|arg| arg.value).collect(),
                                 },
                                 line,
@@ -1336,12 +1356,12 @@ mod tests {
 
     #[test]
     fn plain_dictionary_assignment_and_methods_parse() {
-        parse_src("dict x = [1, 2];\nx[1] = \"melon\";\nx.add(3);\nx.remove(0);\n").unwrap();
+        parse_src("dict x = [1, 2];\nx[1] = \"melon\";\nx.add(3);\nx.remove(1);\n").unwrap();
     }
 
     #[test]
     fn dictionary_access_can_start_a_line() {
-        parse_src("dict x = [1];\nx[0] = 2;\noutput(x);\n").unwrap();
+        parse_src("dict x = [1];\nx[1] = 2;\noutput(x);\n").unwrap();
     }
 
     #[test]

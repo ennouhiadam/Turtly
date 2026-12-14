@@ -170,7 +170,7 @@
       }
     },
     {
-      "match": "\\.\\s*(?:len|contains|cap|caps|up|low|count|find|add|remove)\\s*(?=\\()",
+      "match": "\\.\\s*(?:file\\.create|file\\.trash|len|contains|cap|caps|up|low|count|find|add|remove|list|write|read)\\s*(?=\\()",
       "name": "support.function.method.turtly"
     },
     {

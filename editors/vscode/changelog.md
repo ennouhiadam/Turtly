@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- Highlight the path `file.create`, `file.trash`, `list`, `read`, and
+  `write` methods.
+- Add snippets for `const path` declarations and path file methods.
+- Update the language reference for 1-based positions and inclusive ranges.
+
 ## 0.1.2
 
 - Highlight `const` declarations, constant dictionaries, and `sleep`.

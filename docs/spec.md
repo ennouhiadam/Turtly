@@ -1,6 +1,6 @@
 # Turtly language specification
 
-This document describes Turtly v26.50 as implemented by this repository. It is
+This document describes Turtly v26.51 as implemented by this repository. It is
 the source of truth for language behaviour and for the integration tests in
 `tests/language.rs`.
 
@@ -190,16 +190,16 @@ read the collection, index it, update an item, add an item, or remove an item. A
 dictionary declaration requires a `[ ]` literal on the right side. The old
 dotted form `dict.fruits` is a friendly error.
 
-Positional indexes start at 0. Negative indexes count from the end. Reading or
-writing an out-of-range position is a friendly runtime error. Indexes for a
-positional dictionary must be whole numbers.
+Positional indexes start at 1. Negative indexes count from the end, so `-1` is
+the last item. Reading or writing an out-of-range position is a friendly runtime
+error. Indexes for a positional dictionary must be whole numbers.
 
 ```turtly
 dict fruits = ["apple", "grape"];
-fruits[0] = "melon";
+fruits[1] = "melon";
 fruits.add("pear");
 fruits.remove(-1);
-output.nl(fruits[0]);
+output.nl(fruits[1]);
 output.nl(fruits[-1]);
 ```
 
@@ -207,9 +207,9 @@ For a keyed dictionary, reading with a missing key and removing a missing key
 are friendly runtime errors. Writing a missing key inserts a new entry at the
 end. `add(value)` appends one value and works only on positional dictionaries;
 keyed dictionaries use `dictionary[key] = value;`. `remove(position)` removes a
-positional entry, while `remove(key)` removes a keyed entry. All mutation
-changes the dictionary in place. There is no tuple type, no set type, and no
-brace-literal collection syntax.
+1-based positional entry, while `remove(key)` removes a keyed entry. All
+mutation changes the dictionary in place. There is no tuple type, no set type,
+and no brace-literal collection syntax.
 
 Iterating a positional dictionary yields its values. Iterating a keyed
 dictionary yields its keys. Two keyed dictionaries are equal when they contain
@@ -227,6 +227,39 @@ path assets = "~\\game\\\\assets\\Logo.ico";
 output.nl(assets);
 ```
 
+A path can also be read-only:
+
+```turtly
+const path CONFIG = "~/turtly/config.txt";
+output.nl(CONFIG);
+```
+
+`const path` checks the same read-only rules as any other constant. A later
+`let`, `path`, or `const` cannot replace the name.
+
+Path methods touch the filesystem. A relative path is resolved from the
+program's working directory, `~` means the user's home folder, and `~` must be
+alone or followed by `/`. Exported apps need the `filesystem` permission in
+`turtly.toml`; a denied call is a friendly runtime error.
+
+- `list()` requires the path to be a folder. It returns a positional dictionary
+  of entry names, sorted alphabetically.
+- `file.create(name)` requires the path to be a folder. It creates `name` inside
+  that folder. `file.create(name, contents)` also writes `contents`. The name
+  cannot be empty, `.`, `..`, or contain a slash or backslash. The file must not
+  already exist.
+- `file.trash(name)` requires the path to be a folder. It moves the regular
+  file `name` inside that folder to the system trash on Linux and macOS, or to
+  `%LOCALAPPDATA%\Turtly\Trash` on Windows.
+- `write(contents)` requires a file path, not a folder. It creates the file when
+  it is missing or replaces its contents. The parent folder must exist.
+- `read()` requires a file path, not a folder. It returns UTF-8 text up to
+  64 MiB. A missing file, a folder, invalid UTF-8, and a larger file are friendly
+  errors.
+
+`file.create` and `write` return `null`; `file.trash` returns `null`; `list`
+returns a dictionary; `read` returns text.
+
 ## 7. Methods
 
 Methods can be called on any value or expression. Text methods return new text
@@ -241,9 +274,14 @@ and never change the original value:
 | `up()` | text | All characters uppercase |
 | `low()` | text | All characters lowercase |
 | `count(item)` | text or dictionary | Number of non-overlapping matches, matching values, or matching keys |
-| `find(item)` | text or dictionary | Character position of the first match, value position, or key position, or `-1` |
+| `find(item)` | text or dictionary | 1-based character position, value position, or key position of the first match, or `-1` |
 | `add(item)` | positional dictionary | Appends one item and changes the dictionary |
-| `remove(item)` | dictionary | Removes one positional item or one keyed entry and changes the dictionary |
+| `remove(item)` | dictionary | Removes one 1-based positional item or one keyed entry and changes the dictionary |
+| `file.create(name, contents?)` | path to a folder | Creates a file inside the folder |
+| `file.trash(name)` | path to a folder | Moves a file inside the folder to the trash |
+| `list()` | path to a folder | Sorted positional dictionary of entry names |
+| `write(contents)` | path to a file | Creates or replaces the file |
+| `read()` | path to a file | Reads UTF-8 text |
 
 ```turtly
 output.nl("hello world".cap());
@@ -258,6 +296,16 @@ output.nl(fruits.len());
 
 `len(x)` is the same as `x.len()`. The `contains` operator was removed; use a
 method or `in`.
+
+```text
+path notes = "~/turtly-notes";
+notes.file.create("today.txt", "hello");
+output.nl(notes.list());
+path today = notes + "/today.txt";
+output.nl(today.read());
+today.write("goodbye");
+notes.file.trash("today.txt");
+```
 
 ## 8. Casts
 
@@ -346,10 +394,12 @@ output.nl(CONFIG["retries"]);
 ```
 
 `const dict name = [ ];` requires a `[ ]` literal on the right side. A plain
-`const` may also hold a dictionary. Every dictionary reachable from a constant
-is deeply read-only, including dictionaries reached through nested items and
-other names that refer to the same dictionary. Changing any of them is a
-friendly runtime error. A constant inside a function is local to that function.
+`const` may also hold a dictionary. `const path name = value;` declares a
+read-only path and normalises its right side as a path. Every dictionary
+reachable from a constant is deeply read-only, including dictionaries reached
+through nested items and other names that refer to the same dictionary. Changing
+any of them is a friendly runtime error. A constant inside a function is local
+to that function.
 
 Inside a function, `let name = value;` makes a local variable, even when a
 global with the same name exists. A local hides the global for the rest of the
@@ -393,15 +443,15 @@ output.nl(score);
 ```
 
 Only a dictionary item can be changed with a bare `=` after an index:
-`fruits[0] = "melon";`. To change an ordinary variable, use `let`. Constants
+`fruits[1] = "melon";`. To change an ordinary variable, use `let`. Constants
 cannot be changed after they are declared.
 
 `path name = value;` declares a path variable. The value must be text. A path
 variable can be updated with another `path name = value;` declaration. The
 `dict` and `path` keywords choose how a value is created; they are not permanent
 types. A later `let` with the same name can bind a new value of any type, and a
-later `dict` or `path` declaration can replace it again. A `const` declaration
-cannot declare a `path`, and a path cannot be made constant.
+later `dict` or `path` declaration can replace it again. Use `const path` for a
+read-only path.
 
 ## 11. Statements
 
@@ -447,10 +497,10 @@ for ch in "hé✌":
     output.nl(ch);
 ```
 
-`range(start, stop)` counts from `start` up to, but not including, `stop`. A
-zero or negative distance produces no iterations. Both arguments must be whole
-numbers. Ranges do not allocate a dictionary. Dictionary iteration reads items
-in order. Text iteration reads Unicode characters in order.
+`range(start, stop)` counts from `start` through `stop`, including both bounds.
+A `stop` smaller than `start` produces no iterations. Both arguments must be
+whole numbers. Ranges do not allocate a dictionary. Dictionary iteration reads
+items in order. Text iteration reads Unicode characters in order.
 
 ### func, return, and arguments
 
@@ -560,7 +610,7 @@ output.nl();
 | `sqrt(n)` | non-negative number | Square root as `float` |
 | `min(a, b)` | two numbers | Smaller number |
 | `max(a, b)` | two numbers | Larger number |
-| `range(start, stop)` | two whole numbers | Range value for `for` |
+| `range(start, stop)` | two whole numbers | Inclusive range value for `for` |
 | `round(n)` | number | Nearest whole number, as `int` |
 | `sleep(seconds)` | non-negative number | Pauses the program, then produces `null` |
 | `random(value)` | dictionary or text | One random item or character |
@@ -640,8 +690,9 @@ heap-allocated frames for function calls, and superinstructions for common
 sequences. It does not walk the syntax tree and does not use Rust recursion to
 execute Turtly calls.
 
-All program output, input prompts, and suppressed-error reporting go through
-the `Host` trait. The VM itself has no direct terminal or filesystem access.
+All program output, input prompts, suppressed-error reporting, and path file
+operations go through the `Host` trait. The VM itself has no direct terminal or
+filesystem access.
 
 ## 17. Worked example
 
@@ -652,7 +703,7 @@ func fibonacci(n):
     return fibonacci(n - 1) + fibonacci(n - 2);
 
 dict results = [];
-for i in range(0, 10):
+for i in range(0, 9):
     results.add(fibonacci(i));
 
 output.nl("First ten Fibonacci numbers:");

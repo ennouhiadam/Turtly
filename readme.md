@@ -11,7 +11,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green.svg"></a>
   <a href="https://www.rust-lang.org"><img alt="Rust 1.82+" src="https://img.shields.io/badge/rust-1.82%2B-orange.svg"></a>
   <a href="Cargo.toml"><img alt="Dependencies: 0" src="https://img.shields.io/badge/dependencies-0-brightgreen.svg"></a>
-  <a href="https://github.com/ennouhiadam/Turtly/releases"><img alt="Version 26.50" src="https://img.shields.io/badge/version-26.50-blue.svg"></a>
+  <a href="https://github.com/ennouhiadam/Turtly/releases"><img alt="Version 26.51" src="https://img.shields.io/badge/version-26.51-blue.svg"></a>
 </p>
 <p>
   <a href="https://ko-fi.com/ennouhiadam"><img alt="Ko-Fi" src="https://ko-fi.com/img/githubbutton_sm.svg"></a>
@@ -25,6 +25,17 @@
   <a href="bench/results.md">Benchmarks</a>
 </p>
 
+<p>
+  <a href="https://github.com/ennouhiadam/Turtly/"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-ennouhiadam%2FTurtly-181717.svg?logo=github&amp;logoColor=white"></a>
+  <a href="https://ko-fi.com/ennouhiadam/"><img alt="Ko-fi" src="https://img.shields.io/badge/Ko--fi-support%20Turtly-FF5E5B.svg?logo=kofi&amp;logoColor=white"></a>
+  <a href="https://youtube.com/@ennouhiadam/"><img alt="YouTube" src="https://img.shields.io/badge/YouTube-%40ennouhiadam-FF0000.svg?logo=youtube&amp;logoColor=white"></a>
+</p>
+
+<p>
+  Questions, bug reports, and feature ideas are welcome on
+  <a href="https://github.com/ennouhiadam/Turtly/issues">GitHub Issues</a>.
+</p>
+
 </div>
 
 ## About
@@ -32,7 +43,7 @@
 Turtly is a programming language designed for small desktop apps and 2D games.
 It uses indentation-based syntax that reads like English, compiles source to
 bytecode, and runs on a virtual machine written in Rust with no third-party
-crates. Version 26.50 is a console language and toolchain; the visual app layer
+crates. Version 26.51 is a console language and toolchain; the visual app layer
 is in design. A single `.trtl` file can be checked, run, or exported as a
 standalone program on Linux, macOS, and Windows.
 
@@ -41,17 +52,21 @@ make larger programs work: real functions, local scope, dictionaries, constants,
 friendly errors, and a clear boundary between a program and the computer it runs
 on.
 
-> **Status:** version 26.50 ships the language, bytecode VM, command line,
+> **Status:** version 26.51 ships the language, bytecode VM, command line,
 > desktop integration, editor extension, and packaging tools. The visual app
 > builder described in [docs/app_syntax.md](docs/app_syntax.md) is a design
-> preview for a later release, not part of 26.50.
+> preview for a later release, not part of 26.51.
 
 ## Features
 
 - Indentation-based blocks, paired `//` comments, semicolons, and `match`.
 - `int` and `float` values with clear rules for `/`, `~/`, `**`, and rounding.
 - One collection type: dictionaries with positional values or keyed entries.
+- Positions start at 1, negative positions count from the end, and ranges
+  include both bounds.
 - `const` bindings, including dictionaries that are read-only all the way down.
+- Path methods for listing folders and creating, reading, writing, and trashing
+  files, gated by a `filesystem` permission in exported apps.
 - Functions with defaults and named arguments, recursion, loops, and early exit.
 - Friendly compile-time and runtime errors with the line and source that caused
   them.
@@ -65,14 +80,14 @@ on.
 ## Install
 
 Download the installer for your computer from the
-[Turtly 26.50 release](https://github.com/ennouhiadam/Turtly/releases/tag/v26.50):
+[Turtly 26.51 release](https://github.com/ennouhiadam/Turtly/releases/tag/v26.51):
 
 | Platform | Installer |
 | --- | --- |
-| Linux x86_64 | `Turtly-Installer-26.50-linux-x86_64.tar.gz` |
-| Windows x86_64 | `Turtly-Installer-26.50-windows-x86_64.exe` |
-| macOS Apple Silicon | `Turtly-Installer-26.50-macos-arm64.tar.gz` |
-| macOS Intel | `Turtly-Installer-26.50-macos-x86_64.tar.gz` |
+| Linux x86_64 | `Turtly-Installer-26.51-linux-x86_64.tar.gz` |
+| Windows x86_64 | `Turtly-Installer-26.51-windows-x86_64.exe` |
+| macOS Apple Silicon | `Turtly-Installer-26.51-macos-arm64.tar.gz` |
+| macOS Intel | `Turtly-Installer-26.51-macos-x86_64.tar.gz` |
 
 Extract the `.tar.gz` files and run the installer. On Windows, run the `.exe`.
 The installer needs no administrator password and installs only for the current
@@ -94,7 +109,7 @@ Check the install:
 turtly --version
 ```
 
-The output is `turtly 26.50`. On macOS, right-click the installer and choose
+The output is `turtly 26.51`. On macOS, right-click the installer and choose
 **Open** once if Gatekeeper asks for confirmation.
 
 To build from source instead, use a stable Rust toolchain (1.82 or newer):
@@ -168,7 +183,7 @@ Build and install instructions are in
 - [docs/safety.md](docs/safety.md) explains permissions, limits, and the host
   boundary.
 - [docs/app_syntax.md](docs/app_syntax.md) describes the app layer and local
-  save design planned beyond 26.50.
+  save design planned beyond 26.51.
 - [docs/icons.md](docs/icons.md) lists the icon identifiers used by the app
   layer.
 - [bench/readme.md](bench/readme.md) explains the benchmark method, and

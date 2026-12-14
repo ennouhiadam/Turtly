@@ -235,7 +235,7 @@ impl Compiler {
                     self.ensure_global_var(name);
                 }
             }
-            StmtKind::Const { name, .. } => {
+            StmtKind::Const { name, .. } | StmtKind::ConstPath { name, .. } => {
                 if top_level {
                     self.global_consts.insert(name.clone());
                     self.ensure_global_var(name);
@@ -447,7 +447,7 @@ impl Compiler {
                 self.emit(Op::MakeKeyedDict(entries.len() as u16), stmt.line);
                 self.emit_store(target, stmt.line);
             }
-            StmtKind::Const { name, value } => {
+            StmtKind::Const { name, value } | StmtKind::ConstPath { name, value } => {
                 self.check_const_declaration(name, stmt.line)?;
                 if self.in_function && self.declared_globals.contains(name) {
                     return Err(self.err(
@@ -459,6 +459,9 @@ impl Compiler {
                 }
                 let target = self.declaration_target(name, stmt.line)?;
                 self.compile_expr(value, protected)?;
+                if matches!(&stmt.kind, StmtKind::ConstPath { .. }) {
+                    self.emit(Op::ToPath, stmt.line);
+                }
                 self.emit(Op::Freeze, stmt.line);
                 self.emit_store(target, stmt.line);
                 self.const_names.insert(name.clone());
@@ -830,7 +833,7 @@ impl Compiler {
             } => {
                 let Some(method_id) = Method::by_name(method) else {
                     let msg = format!(
-                        "`{method}` isn't a value method. Use `len()`, `contains(...)`, `cap()`, `caps()`, `up()`, `low()`, `count(...)`, `find(...)`, or a dictionary's `add(...)` and `remove(...)`."
+                        "`{method}` isn't a value method. Use `len()`, `contains(...)`, `cap()`, `caps()`, `up()`, `low()`, `count(...)`, `find(...)`, a dictionary's `add(...)` and `remove(...)`, or a path's `file.create(...)`, `file.trash(...)`, `list()`, `write(...)`, and `read()`."
                     );
                     if protected {
                         self.emit_failure(expr.line, msg);
@@ -1624,7 +1627,7 @@ fn collect_local_names(
                     allocate_named(locals, slot_count, name);
                 }
             }
-            StmtKind::Const { name, .. } => {
+            StmtKind::Const { name, .. } | StmtKind::ConstPath { name, .. } => {
                 if !declared_globals.contains(name) {
                     allocate_named(locals, slot_count, name);
                 }

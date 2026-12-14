@@ -63,14 +63,14 @@ python3 build_vsix.py
 Install the result:
 
 ```sh
-code --install-extension dist/turtly-0.1.2.vsix
+code --install-extension dist/turtly-0.1.3.vsix
 ```
 
-For VSCodium, use `codium --install-extension dist/turtly-0.1.2.vsix`. When
+For VSCodium, use `codium --install-extension dist/turtly-0.1.3.vsix`. When
 VSCodium is installed from Flatpak, use:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.2.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
 ```
 
 Or open the Extensions view, choose `...`, then `Install from VSIX...`.
@@ -89,7 +89,7 @@ the Python standard library.
 4. Install `ovsx` and publish:
 
 ```sh
-npx ovsx publish dist/turtly-0.1.2.vsix -p <token>
+npx ovsx publish dist/turtly-0.1.3.vsix -p <token>
 ```
 
 The same VSIX can be uploaded through the Open VSX web page. The Visual Studio

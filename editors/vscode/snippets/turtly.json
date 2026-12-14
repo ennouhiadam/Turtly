@@ -101,6 +101,46 @@
     ],
     "description": "Declare a path."
   },
+  "Constant path": {
+    "prefix": "constpath",
+    "body": [
+      "const path ${1:CONFIG} = \"${2:~/config.txt}\";",
+      "$0"
+    ],
+    "description": "Declare a read-only path."
+  },
+  "Create file in folder": {
+    "prefix": "filecreate",
+    "body": [
+      "${1:folder}.file.create(\"${2:name.txt}\", \"${3:contents}\");",
+      "$0"
+    ],
+    "description": "Create a file inside a folder path."
+  },
+  "Read file": {
+    "prefix": "fileread",
+    "body": [
+      "${1:file}.read()",
+      "$0"
+    ],
+    "description": "Read UTF-8 text from a file path."
+  },
+  "Write file": {
+    "prefix": "filewrite",
+    "body": [
+      "${1:file}.write(\"${2:contents}\");",
+      "$0"
+    ],
+    "description": "Create or replace a file path."
+  },
+  "List folder": {
+    "prefix": "folderlist",
+    "body": [
+      "${1:folder}.list()",
+      "$0"
+    ],
+    "description": "List a folder path as a dictionary of names."
+  },
   "Match": {
     "prefix": "match",
     "body": [

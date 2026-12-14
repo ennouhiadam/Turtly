@@ -25,6 +25,7 @@ pub const APPIMAGE_RUNTIME: &[u8] = include_bytes!("../packaging/appimage/runtim
 const TRAILER_LEN: u64 = 16 + 4 + 8 + 4;
 const FLAG_CONSOLE: u32 = 1 << 0;
 const FLAG_INPUT: u32 = 1 << 1;
+const FLAG_FILESYSTEM: u32 = 1 << 2;
 const MACHO_MAGIC_64: u32 = 0xfeed_facf;
 const MACHO_LC_SEGMENT_64: u32 = 0x19;
 const MACHO_LC_SYMTAB: u32 = 0x2;
@@ -54,6 +55,7 @@ const MACHO_NEW_COMMAND_SIZE: usize = MACHO_SEGMENT_COMMAND_SIZE + MACHO_SECTION
 pub struct Permissions {
     pub console: bool,
     pub input: bool,
+    pub filesystem: bool,
 }
 
 impl Default for Permissions {
@@ -61,6 +63,7 @@ impl Default for Permissions {
         Self {
             console: true,
             input: true,
+            filesystem: false,
         }
     }
 }
@@ -74,6 +77,9 @@ impl Permissions {
         if self.input {
             flags |= FLAG_INPUT;
         }
+        if self.filesystem {
+            flags |= FLAG_FILESYSTEM;
+        }
         flags
     }
 
@@ -81,6 +87,7 @@ impl Permissions {
         Self {
             console: flags & FLAG_CONSOLE != 0,
             input: flags & FLAG_INPUT != 0,
+            filesystem: flags & FLAG_FILESYSTEM != 0,
         }
     }
 
@@ -91,6 +98,9 @@ impl Permissions {
         }
         if self.input {
             names.push("input");
+        }
+        if self.filesystem {
+            names.push("filesystem");
         }
         names
     }
@@ -237,14 +247,16 @@ pub fn app_info(
         let mut allowed = Permissions {
             console: false,
             input: false,
+            filesystem: false,
         };
         for permission in list {
             match permission.as_str() {
                 "console" => allowed.console = true,
                 "input" => allowed.input = true,
+                "filesystem" => allowed.filesystem = true,
                 other => {
                     return Err(format!(
-                        "There isn't a permission called `{other}` yet. Use `console` or `input`."
+                        "There isn't a permission called `{other}` yet. Use `console`, `input`, or `filesystem`."
                     ))
                 }
             }
@@ -1110,6 +1122,7 @@ pub fn executable_name(id: &str) -> String {
 pub struct PermissionHost<'a> {
     inner: &'a mut dyn Host,
     allow_input: bool,
+    allow_filesystem: bool,
 }
 
 impl<'a> PermissionHost<'a> {
@@ -1117,6 +1130,15 @@ impl<'a> PermissionHost<'a> {
         Self {
             inner,
             allow_input: permissions.input,
+            allow_filesystem: permissions.filesystem,
+        }
+    }
+
+    fn check_filesystem(&self) -> Result<(), String> {
+        if self.allow_filesystem {
+            Ok(())
+        } else {
+            Err("this exported app wasn't given permission to use files. Ask whoever packaged it to allow `filesystem`.".to_string())
         }
     }
 }
@@ -1138,6 +1160,36 @@ impl Host for PermissionHost<'_> {
 
     fn write_stderr(&mut self, text: &str) -> Result<(), String> {
         self.inner.write_stderr(text)
+    }
+
+    fn file_create(
+        &mut self,
+        directory: &str,
+        name: &str,
+        contents: Option<&str>,
+    ) -> Result<(), String> {
+        self.check_filesystem()?;
+        self.inner.file_create(directory, name, contents)
+    }
+
+    fn file_trash(&mut self, directory: &str, name: &str) -> Result<(), String> {
+        self.check_filesystem()?;
+        self.inner.file_trash(directory, name)
+    }
+
+    fn dir_list(&mut self, directory: &str) -> Result<Vec<String>, String> {
+        self.check_filesystem()?;
+        self.inner.dir_list(directory)
+    }
+
+    fn file_read(&mut self, file: &str) -> Result<String, String> {
+        self.check_filesystem()?;
+        self.inner.file_read(file)
+    }
+
+    fn file_write(&mut self, file: &str, contents: &str) -> Result<(), String> {
+        self.check_filesystem()?;
+        self.inner.file_write(file, contents)
     }
 }
 

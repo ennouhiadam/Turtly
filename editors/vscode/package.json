@@ -2,7 +2,7 @@
   "name": "turtly",
   "displayName": "Turtly",
   "description": "Turtly language support with syntax highlighting, snippets, file icons, and Run and Check commands.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "ennouhiadam",
   "license": "MIT",
   "icon": "./assets/icon.png",

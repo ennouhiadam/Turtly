@@ -1,6 +1,6 @@
 # The Turtly tutorial
 
-This tutorial teaches Turtly 26.50 from an empty folder to a packaged
+This tutorial teaches Turtly 26.51 from an empty folder to a packaged
 application. It assumes no previous programming language, but it does not hide
 the ideas that make larger programs work: scope, functions, references,
 constants, errors, and packaging.
@@ -63,10 +63,10 @@ The journey of a program is:
 This separation is why Turtly can give friendly errors, count instructions with
 `turtly check`, and embed a program inside a copy of the runtime.
 
-Version 26.50 includes the language, the command line, desktop integration on
+Version 26.51 includes the language, the command line, desktop integration on
 Linux, the editor extension, and the packaging tools. The visual app builder
 described in [docs/app_syntax.md](docs/app_syntax.md) is a design preview for a
-later release. Everything this tutorial teaches is part of 26.50.
+later release. Everything this tutorial teaches is part of 26.51.
 
 Here is the smallest useful Turtly program:
 
@@ -96,7 +96,7 @@ turtly --version
 The output is:
 
 ```text
-turtly 26.50
+turtly 26.51
 ```
 
 On Linux, register the `.trtl` file type, the Turtly icons, and the terminal
@@ -115,13 +115,13 @@ Build and install the VS Code or VSCodium extension:
 ```sh
 cd editors/vscode
 python3 build_vsix.py
-code --install-extension dist/turtly-0.1.2.vsix
+code --install-extension dist/turtly-0.1.3.vsix
 ```
 
 For VSCodium, replace `code` with `codium`. For Flatpak VSCodium:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.2.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
 ```
 
 The extension searches `PATH` and common per-user install locations. If your
@@ -247,7 +247,7 @@ dict numbers = [
 ];
 output.nl(
     len(numbers),
-    numbers[1]
+    numbers[2]
 );
 ```
 
@@ -402,7 +402,7 @@ Conditions use these rules:
 
 ```turtly
 output.nl(bool(""), bool("false"), bool(0), bool(0.0));
-output.nl(bool([]), bool(range(2, 2)), bool("0"));
+output.nl(bool([]), bool(range(2, 1)), bool("0"));
 ```
 
 Output:
@@ -416,7 +416,7 @@ Notice that `bool("false")` is true: the text is not empty. Only empty text is
 false. Use `== "false"` when you mean the word.
 
 **Exercise.** Predict the truthiness of `[]`, `[0]`, `""`, `" "`, and
-`range(1, 2)`, then check with `bool`.
+`range(1, 0)`, then check with `bool`.
 
 ## 6. Text
 
@@ -494,7 +494,7 @@ characters and `find` to locate a character position.
 | `up()` | All characters uppercase |
 | `low()` | All characters lowercase |
 | `count(piece)` | Number of non-overlapping matches |
-| `find(piece)` | Character position of the first match, or `-1` |
+| `find(piece)` | 1-based character position of the first match, or `-1` |
 
 Methods return new text; they never change the original:
 
@@ -515,7 +515,7 @@ Hello world
 Hello World
 HELLO WORLD
 2
-2
+3
 true
 ```
 
@@ -822,9 +822,9 @@ true
 a/b/file
 ```
 
-`+` with a path produces text. Paths support `len()` and ordering. They do not
-support `contains`, `find`, or indexing. To loop over a path, convert it with
-`str(path)` first.
+`+` with a path produces text. Paths support `len()`, ordering, and file
+methods. They do not support `contains`, `find`, or indexing. To loop over a
+path, convert it with `str(path)` first.
 
 A `path` declaration requires text on the right side:
 
@@ -832,10 +832,39 @@ A `path` declaration requires text on the right side:
 Oops! Line 1: A path must start from text, for example path p = "assets/logo.png"; not a whole number.
 ```
 
-A path cannot be declared with `const`.
+A path can be read-only with `const path`:
+
+```turtly
+const path CONFIG = "~/turtly/config.txt";
+output.nl(CONFIG);
+```
+
+Path methods work on real files and folders. A relative path starts from the
+program's working directory, and `~` means your home folder. These methods need
+the `filesystem` permission when the program is exported.
+
+```text
+path folder = "~/turtly-notes";
+folder.file.create("today.txt", "hello");
+output.nl(folder.list());
+path note = folder + "/today.txt";
+output.nl(note.read());
+note.write("updated");
+folder.file.trash("today.txt");
+```
+
+`folder.file.create("today.txt", "hello")` creates the file inside the folder.
+The folder must already exist, and the name cannot contain a slash or backslash.
+`folder.list()` returns a sorted positional dictionary of names in the folder.
+`note.write(...)` creates or replaces a file. `note.read()` returns UTF-8 text up
+to 64 MiB. `folder.file.trash("today.txt")` moves the file to the system trash
+on Linux and macOS, or to `%LOCALAPPDATA%\Turtly\Trash` on Windows. A folder
+path passed to `read()` or `write()` is a friendly error, and a
+file path passed to `list()` or `file.create(...)` is too.
 
 **Exercise.** Store a folder path with repeated slashes, print its normalised
-form, and print the length of the normalised path.
+form, and print the length of the normalised path. Then create a file in an
+existing folder, read it, and move it to the trash.
 
 ## 10. Dictionaries
 
@@ -861,21 +890,21 @@ Output:
 ```
 
 The `dict` keyword declares the name. After that, use the name by itself:
-`fruits`, `fruits[0]`, `fruits.add("pear")`. The old dotted form `dict.fruits`
+`fruits`, `fruits[1]`, `fruits.add("pear")`. The old dotted form `dict.fruits`
 is not valid.
 
 ### Positional dictionaries
 
-Indexes start at 0. Negative indexes count from the end. Reading or writing an
+Indexes start at 1. Negative indexes count from the end. Reading or writing an
 out-of-range position is a friendly error. Indexes must be whole numbers.
 
 ```turtly
 dict fruits = ["apple", "grape"];
-fruits[0] = "melon";
+fruits[1] = "melon";
 fruits.add("pear");
 fruits.remove(-1);
 output.nl(fruits);
-output.nl(fruits[0], fruits[-1], fruits.len());
+output.nl(fruits[1], fruits[-1], fruits.len());
 ```
 
 Output:
@@ -1002,7 +1031,7 @@ Output:
 | `len()` | any dictionary | Number of entries |
 | `contains(item)` | any dictionary | Value present, or key present |
 | `count(item)` | any dictionary | Number of matching values or keys |
-| `find(item)` | any dictionary | First position or key position, or `-1` |
+| `find(item)` | any dictionary | 1-based first position or key position, or `-1` |
 | `add(item)` | positional dictionary | Appends one value |
 | `remove(item)` | any dictionary | Removes one position or one key |
 
@@ -1015,8 +1044,8 @@ a keyed dictionary that maps each food to a rating.
 
 ## 11. Ranges
 
-`range(start, stop)` counts from `start` up to, but not including, `stop`.
-Ranges do not allocate a dictionary.
+`range(start, stop)` counts from `start` through `stop`, including both
+bounds. Ranges do not allocate a dictionary.
 
 ```turtly
 for n in range(1, 5):
@@ -1033,12 +1062,13 @@ Output:
 2
 3
 4
+5
 range(2, 5)
-3
+4
 true
 ```
 
-A zero or negative distance produces an empty range:
+A `stop` smaller than `start` produces an empty range:
 
 ```turtly
 for n in range(3, 1):
@@ -1183,7 +1213,7 @@ Output:
 a-b-c-
 apple
 grape
-123
+1234
 ```
 
 Loop variables remain in scope after the loop. At the top level, a loop
@@ -1379,7 +1409,7 @@ Output: `5`.
 Without `global`, a shortcut that would change a global is a friendly error.
 Writing `let score = 4;` inside a function creates a new local instead.
 
-Functions are not values in Turtly 26.50: you cannot assign a function to a
+Functions are not values in Turtly 26.51: you cannot assign a function to a
 variable or pass it as an argument. Call the function by name.
 
 **Exercise.** Write `is_even(n)` and `is_odd(n)` using mutual recursion, then
@@ -1564,7 +1594,7 @@ name = "My App"
 id = "my-app"
 version = "0.1.0"
 entry = "main.trtl"
-permissions = ["console", "input"]
+permissions = ["console", "input", "filesystem"]
 ```
 
 Fields:
@@ -1575,9 +1605,11 @@ Fields:
   letters, digits, and hyphens.
 - `version` is the package version. It defaults to `0.1.0`.
 - `entry` records the entry filename in package metadata.
-- `permissions` is a list containing `console` and/or `input`. An omitted list
-  means both. Console is always granted for the console runtime; `--no-input`
-  removes input permission for an export.
+- `permissions` is a list containing `console`, `input`, and/or `filesystem`.
+  An omitted list means `console` and `input`. Console is always granted for
+  the console runtime; `--no-input` removes input permission for an export.
+  `filesystem` is off unless it is listed, and it enables the path file
+  methods.
 
 The TOML reader accepts one `key = value` pair per line. Text values use single
 or double quotes. Unknown keys are ignored.
@@ -1687,7 +1719,8 @@ still accepts normal Turtly command-line arguments, so `./hello --version`
 prints the Turtly version instead of running the embedded program.
 
 Permissions are enforced at runtime. Without `input` permission, `input()`
-returns a friendly error. Console output is always allowed because the runtime
+returns a friendly error. Without `filesystem` permission, path file methods
+return a friendly error. Console output is always allowed because the runtime
 is a console program.
 
 On macOS, app exports are ad-hoc signed by default. Pass `--sign "Developer ID
@@ -1738,19 +1771,19 @@ python3 build_vsix.py
 Install the VSIX in VS Code:
 
 ```sh
-code --install-extension dist/turtly-0.1.2.vsix
+code --install-extension dist/turtly-0.1.3.vsix
 ```
 
 Install it in VSCodium:
 
 ```sh
-codium --install-extension dist/turtly-0.1.2.vsix
+codium --install-extension dist/turtly-0.1.3.vsix
 ```
 
 For Flatpak VSCodium:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.2.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
 ```
 
 The grammar test checks the syntax highlighting rules against every example.
@@ -1806,12 +1839,23 @@ pub trait Host {
     fn write(&mut self, text: &str) -> Result<(), String>;
     fn read_line(&mut self, prompt: &str) -> Result<Option<String>, String>;
     fn write_stderr(&mut self, text: &str) -> Result<(), String>;
+    fn file_create(
+        &mut self,
+        directory: &str,
+        name: &str,
+        contents: Option<&str>,
+    ) -> Result<(), String>;
+    fn file_trash(&mut self, directory: &str, name: &str) -> Result<(), String>;
+    fn dir_list(&mut self, directory: &str) -> Result<Vec<String>, String>;
+    fn file_read(&mut self, file: &str) -> Result<String, String>;
+    fn file_write(&mut self, file: &str, contents: &str) -> Result<(), String>;
 }
 ```
 
-`InMemoryHost` records stdout, stderr, prompts, and queued input for tests.
-`StdioHost` uses the real terminal. `PermissionHost` wraps another host and
-enforces the `console` and `input` permissions for exported apps.
+`InMemoryHost` records stdout, stderr, prompts, and queued input for tests, and
+it uses the real filesystem for path methods. `StdioHost` uses the real terminal
+and filesystem. `PermissionHost` wraps another host and enforces the `console`,
+`input`, and `filesystem` permissions for exported apps.
 
 The VM never performs I/O directly. A GUI, game loop, editor, or test harness
 can supply its own host without changing the language core.
@@ -1959,7 +2003,7 @@ Reserved line starters for future features: `class`, `id`, `page`, `window`,
 | `sqrt(n)` | non-negative number | Square root as a float |
 | `min(a, b)` | two numbers | Smaller number |
 | `max(a, b)` | two numbers | Larger number |
-| `range(start, stop)` | two whole numbers | Range value |
+| `range(start, stop)` | two whole numbers | Inclusive range value |
 | `round(n)` | number | Nearest whole number as an int |
 | `sleep(seconds)` | non-negative number | Pauses, then produces `null` |
 | `random(value)` | dictionary or text | One value or character |

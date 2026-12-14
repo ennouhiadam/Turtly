@@ -121,6 +121,11 @@ pub enum Method {
     Find,
     Add,
     Remove,
+    FileCreate,
+    FileTrash,
+    List,
+    Write,
+    Read,
 }
 
 impl Method {
@@ -136,6 +141,11 @@ impl Method {
             Method::Find => "find",
             Method::Add => "add",
             Method::Remove => "remove",
+            Method::FileCreate => "file.create",
+            Method::FileTrash => "file.trash",
+            Method::List => "list",
+            Method::Write => "write",
+            Method::Read => "read",
         }
     }
 
@@ -151,6 +161,11 @@ impl Method {
             "find" => Method::Find,
             "add" => Method::Add,
             "remove" => Method::Remove,
+            "file.create" => Method::FileCreate,
+            "file.trash" => Method::FileTrash,
+            "list" => Method::List,
+            "write" => Method::Write,
+            "read" => Method::Read,
             _ => return None,
         })
     }
@@ -158,9 +173,15 @@ impl Method {
     pub fn arity(self) -> (usize, usize) {
         match self {
             Method::Len | Method::Cap | Method::Caps | Method::Up | Method::Low => (0, 0),
-            Method::Contains | Method::Count | Method::Find | Method::Add | Method::Remove => {
-                (1, 1)
-            }
+            Method::List | Method::Read => (0, 0),
+            Method::FileCreate => (1, 2),
+            Method::Contains
+            | Method::Count
+            | Method::Find
+            | Method::Add
+            | Method::Remove
+            | Method::FileTrash
+            | Method::Write => (1, 1),
         }
     }
 }

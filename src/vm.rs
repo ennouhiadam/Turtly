@@ -1890,21 +1890,30 @@ impl<'a> Vm<'a> {
         let Some(mut position) = number.as_i64() else {
             return Err(self.runtime_error(
                 line,
-                "A dictionary position must be a whole number, like 0 or -1.",
+                "A dictionary position must be a whole number, like 1 or -1.",
             ));
         };
         if position < 0 {
             position += len as i64;
+        } else {
+            position -= 1;
         }
         if position < 0 || position >= len as i64 {
+            let places = if len == 0 {
+                "This dictionary has no items.".to_string()
+            } else {
+                format!(
+                    "This dictionary has {} item{} (positions 1 to {}).",
+                    len,
+                    if len == 1 { "" } else { "s" },
+                    len
+                )
+            };
             return Err(self.runtime_error(
                 line,
                 format!(
-                    "There is no dictionary position {}. This dictionary has {} item{} (positions 0 to {}).",
-                    number.text(),
-                    len,
-                    if len == 1 { "" } else { "s" },
-                    len.saturating_sub(1)
+                    "There is no dictionary position {}. {places}",
+                    number.text()
                 ),
             ));
         }
@@ -2025,7 +2034,7 @@ impl<'a> Vm<'a> {
     fn make_iterator(&self, source: Value, line: u32) -> Result<Value, Error> {
         let iter = match source {
             Value::Range { start, stop } => IterValue::Range {
-                next: start,
+                next: Some(start),
                 stop,
             },
             Value::Text(text) => IterValue::Text {
@@ -2060,13 +2069,19 @@ impl<'a> Vm<'a> {
             .try_borrow_mut()
             .map_err(|_| self.runtime_error(line, "That loop is busy."))?;
         match &mut *state {
-            IterValue::Range { next, stop } => {
-                if *next >= *stop {
+            IterValue::Range {
+                next: next_slot,
+                stop,
+            } => {
+                let Some(current) = *next_slot else {
+                    return Ok(None);
+                };
+                if current > *stop {
+                    *next_slot = None;
                     return Ok(None);
                 }
-                let value = Value::int(*next);
-                *next = next.saturating_add(1);
-                Ok(Some(value))
+                *next_slot = current.checked_add(1);
+                Ok(Some(Value::int(current)))
             }
             IterValue::Text { chars, index } => {
                 if *index >= chars.len() {
@@ -2115,7 +2130,7 @@ impl<'a> Vm<'a> {
     }
 
     fn call_method(
-        &self,
+        &mut self,
         receiver: Value,
         method: Method,
         args: Vec<Value>,
@@ -2133,10 +2148,11 @@ impl<'a> Vm<'a> {
                         })?
                         .len(),
                     Value::Range { start, stop } => {
-                        if stop <= start {
+                        if stop < start {
                             0
                         } else {
-                            usize::try_from((*stop as i128) - (*start as i128)).unwrap_or(usize::MAX)
+                            usize::try_from((*stop as i128) - (*start as i128) + 1)
+                                .unwrap_or(usize::MAX)
                         }
                     }
                     other => {
@@ -2277,7 +2293,7 @@ impl<'a> Vm<'a> {
                         Value::Text(part) => {
                             let index = text
                                 .find(&**part)
-                                .map(|byte| text[..byte].chars().count() as i64);
+                                .map(|byte| text[..byte].chars().count() as i64 + 1);
                             Ok(Value::int(index.unwrap_or(-1)))
                         }
                         other => Err(self.runtime_error(
@@ -2296,12 +2312,12 @@ impl<'a> Vm<'a> {
                             DictEntries::List(values) => values
                                 .iter()
                                 .position(|item| item.equals(needle))
-                                .map(|index| index as i64)
+                                .map(|index| index as i64 + 1)
                                 .unwrap_or(-1),
                             DictEntries::Keyed(entries) => entries
                                 .iter()
                                 .position(|(key, _)| key.equals(needle))
-                                .map(|index| index as i64)
+                                .map(|index| index as i64 + 1)
                                 .unwrap_or(-1),
                         };
                         Ok(Value::int(found))
@@ -2329,6 +2345,89 @@ impl<'a> Vm<'a> {
                 self.dict_remove(receiver, index.clone(), line)?;
                 Ok(Value::Null)
             }
+            Method::FileCreate => {
+                let Some(name) = args.first() else {
+                    return Err(self.internal_error(line));
+                };
+                let name = self.method_text_arg(name, method, line)?;
+                let contents = match args.get(1) {
+                    Some(value) => Some(self.method_text_arg(value, method, line)?),
+                    None => None,
+                };
+                let directory = self.method_path(receiver, method, line)?;
+                self.host
+                    .file_create(&directory, &name, contents.as_deref())
+                    .map_err(|error| self.runtime_error(line, error))?;
+                Ok(Value::Null)
+            }
+            Method::FileTrash => {
+                let Some(name) = args.first() else {
+                    return Err(self.internal_error(line));
+                };
+                let name = self.method_text_arg(name, method, line)?;
+                let directory = self.method_path(receiver, method, line)?;
+                self.host
+                    .file_trash(&directory, &name)
+                    .map_err(|error| self.runtime_error(line, error))?;
+                Ok(Value::Null)
+            }
+            Method::List => {
+                let directory = self.method_path(receiver, method, line)?;
+                let names = self
+                    .host
+                    .dir_list(&directory)
+                    .map_err(|error| self.runtime_error(line, error))?;
+                Ok(Value::dict(
+                    names.into_iter().map(Value::text).collect::<Vec<_>>(),
+                ))
+            }
+            Method::Write => {
+                let Some(contents) = args.first() else {
+                    return Err(self.internal_error(line));
+                };
+                let contents = self.method_text_arg(contents, method, line)?;
+                let file = self.method_path(receiver, method, line)?;
+                self.host
+                    .file_write(&file, &contents)
+                    .map_err(|error| self.runtime_error(line, error))?;
+                Ok(Value::Null)
+            }
+            Method::Read => {
+                let file = self.method_path(receiver, method, line)?;
+                let contents = self
+                    .host
+                    .file_read(&file)
+                    .map_err(|error| self.runtime_error(line, error))?;
+                Ok(Value::text(contents))
+            }
+        }
+    }
+
+    fn method_path(&self, receiver: Value, method: Method, line: u32) -> Result<String, Error> {
+        match receiver {
+            Value::Path(text) => Ok(text.to_string()),
+            other => Err(self.runtime_error(
+                line,
+                format!(
+                    "`{}` works on a path, but I found {}.",
+                    method.name(),
+                    article(other.type_name())
+                ),
+            )),
+        }
+    }
+
+    fn method_text_arg(&self, value: &Value, method: Method, line: u32) -> Result<String, Error> {
+        match value {
+            Value::Text(text) => Ok(text.to_string()),
+            other => Err(self.runtime_error(
+                line,
+                format!(
+                    "`{}` needs text here, but I found {}.",
+                    method.name(),
+                    article(other.type_name())
+                ),
+            )),
         }
     }
 
@@ -2379,10 +2478,11 @@ impl<'a> Vm<'a> {
                         })?
                         .len(),
                     Value::Range { start, stop } => {
-                        if stop <= start {
+                        if stop < start {
                             0
                         } else {
-                            usize::try_from((*stop as i128) - (*start as i128)).unwrap_or(usize::MAX)
+                            usize::try_from((*stop as i128) - (*start as i128) + 1)
+                                .unwrap_or(usize::MAX)
                         }
                     }
                     other => {
@@ -2955,9 +3055,9 @@ mod tests {
             "dict fruits = [\"apple\", 'grape', 50+\" Calories\", 20];\n\
              output(fruits);\n\
              output(\"|\" + fruits[-1]);\n\
-             fruits[1] = \"melon\";\n\
+             fruits[2] = \"melon\";\n\
              fruits.add(7);\n\
-             fruits.remove(0);\n\
+             fruits.remove(1);\n\
              output.nl();\n\
              output(fruits);\n",
         )
@@ -2975,7 +3075,7 @@ mod tests {
              output(\"|\");\n\
              for i in range(2, 5): output(i);\n")
         .unwrap();
-        assert_eq!(out, "1020hé|234");
+        assert_eq!(out, "1020hé|2345");
     }
 
     #[test]

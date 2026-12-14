@@ -344,7 +344,7 @@ pub enum Value {
 
 #[derive(Debug, Clone)]
 pub enum IterValue {
-    Range { next: i64, stop: i64 },
+    Range { next: Option<i64>, stop: i64 },
     Dict { items: DictRef, index: usize },
     Text { chars: Vec<char>, index: usize },
 }
@@ -415,7 +415,7 @@ impl Value {
             Value::Number(n) => Ok(n.truthy()),
             Value::Text(s) | Value::Path(s) => Ok(!s.is_empty()),
             Value::Dict(d) => Ok(!d.borrow().is_empty()),
-            Value::Range { start, stop } => Ok(start < stop),
+            Value::Range { start, stop } => Ok(start <= stop),
             Value::Iterator(_) => Ok(true),
         }
     }

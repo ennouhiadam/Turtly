@@ -182,6 +182,10 @@ pub enum StmtKind {
         name: String,
         value: Expr,
     },
+    ConstPath {
+        name: String,
+        value: Expr,
+    },
     IndexSet {
         base: Expr,
         index: Expr,

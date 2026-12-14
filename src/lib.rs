@@ -3,6 +3,7 @@ pub mod bytecode;
 pub mod cli;
 pub mod compiler;
 pub mod error;
+pub mod filesystem;
 pub mod host;
 pub mod lexer;
 pub mod limits;

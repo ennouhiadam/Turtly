@@ -7,6 +7,31 @@ pub trait Host {
     fn read_line(&mut self, prompt: &str) -> Result<Option<String>, String>;
 
     fn write_stderr(&mut self, text: &str) -> Result<(), String>;
+
+    fn file_create(
+        &mut self,
+        _directory: &str,
+        _name: &str,
+        _contents: Option<&str>,
+    ) -> Result<(), String> {
+        Err("This host doesn't allow file access.".to_string())
+    }
+
+    fn file_trash(&mut self, _directory: &str, _name: &str) -> Result<(), String> {
+        Err("This host doesn't allow file access.".to_string())
+    }
+
+    fn dir_list(&mut self, _directory: &str) -> Result<Vec<String>, String> {
+        Err("This host doesn't allow file access.".to_string())
+    }
+
+    fn file_read(&mut self, _file: &str) -> Result<String, String> {
+        Err("This host doesn't allow file access.".to_string())
+    }
+
+    fn file_write(&mut self, _file: &str, _contents: &str) -> Result<(), String> {
+        Err("This host doesn't allow file access.".to_string())
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -60,6 +85,31 @@ impl Host for InMemoryHost {
     fn write_stderr(&mut self, text: &str) -> Result<(), String> {
         self.stderr.push_str(text);
         Ok(())
+    }
+
+    fn file_create(
+        &mut self,
+        directory: &str,
+        name: &str,
+        contents: Option<&str>,
+    ) -> Result<(), String> {
+        crate::filesystem::file_create(directory, name, contents)
+    }
+
+    fn file_trash(&mut self, directory: &str, name: &str) -> Result<(), String> {
+        crate::filesystem::file_trash(directory, name)
+    }
+
+    fn dir_list(&mut self, directory: &str) -> Result<Vec<String>, String> {
+        crate::filesystem::dir_list(directory)
+    }
+
+    fn file_read(&mut self, file: &str) -> Result<String, String> {
+        crate::filesystem::file_read(file)
+    }
+
+    fn file_write(&mut self, file: &str, contents: &str) -> Result<(), String> {
+        crate::filesystem::file_write(file, contents)
     }
 }
 
@@ -116,5 +166,30 @@ impl Host for StdioHost {
         let mut err = io::stderr().lock();
         err.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
         err.flush().map_err(|e| e.to_string())
+    }
+
+    fn file_create(
+        &mut self,
+        directory: &str,
+        name: &str,
+        contents: Option<&str>,
+    ) -> Result<(), String> {
+        crate::filesystem::file_create(directory, name, contents)
+    }
+
+    fn file_trash(&mut self, directory: &str, name: &str) -> Result<(), String> {
+        crate::filesystem::file_trash(directory, name)
+    }
+
+    fn dir_list(&mut self, directory: &str) -> Result<Vec<String>, String> {
+        crate::filesystem::dir_list(directory)
+    }
+
+    fn file_read(&mut self, file: &str) -> Result<String, String> {
+        crate::filesystem::file_read(file)
+    }
+
+    fn file_write(&mut self, file: &str, contents: &str) -> Result<(), String> {
+        crate::filesystem::file_write(file, contents)
     }
 }

@@ -3,7 +3,8 @@
 Turtly is designed for small desktop apps and 2D games. Its safety model is
 deliberately narrow: a program gets only the abilities that its manifest
 requests, every ability is mediated by the host, and there is no ambient
-filesystem, network, or process-control access.
+network or process-control access. Filesystem access is available only through
+path methods and the `filesystem` permission.
 
 ## Permissions
 
@@ -11,18 +12,36 @@ The manifest permission list accepts:
 
 - `console`: write program output and read input prompts through the host.
 - `input`: read a line from the host when `input(...)` is called.
+- `filesystem`: use path methods to list folders, read files, write files, and
+  move files to the trash.
 
 Exports always grant `console`, because the runtime is a console program.
 `--no-input` removes `input`, and `input(...)` then fails with a friendly error.
-A manifest with an unknown permission is rejected at export time.
+`filesystem` is off by default. A manifest with an unknown permission is
+rejected at export time.
 
 The embedded app records permissions in its payload. At run time,
 `PermissionHost` checks each host operation and returns a friendly error when
-the operation is denied. The VM never talks to the terminal directly.
+the operation is denied. The VM never talks to the terminal or filesystem
+directly.
 
-Current programs cannot:
+A program with `filesystem` permission can read and write any file that the
+user running it can access. Treat an exported app with this permission the same
+way you treat any downloaded program. The path methods narrow ordinary
+mistakes, not a determined attacker:
 
-- open, read, write, rename, or delete arbitrary files;
+- `file.create` and `file.trash` require a folder path and reject names that are
+  empty, `.`, `..`, or contain a slash or backslash.
+- `file.trash` moves only a regular file. It does not delete folders.
+- `read` refuses folders, invalid UTF-8, missing files, and files larger than
+  64 MiB.
+- `write` refuses folders and requires the parent folder to exist.
+- `list` returns names, not file contents.
+
+Programs still cannot:
+
+- delete folders or recurse through a folder tree;
+- change permissions, ownership, or timestamps;
 - open sockets or make network requests;
 - start other programs;
 - inspect or control other processes;
@@ -37,18 +56,24 @@ before they are made available to programs.
 
 ## Host boundary
 
-All program I/O is expressed by three host operations:
+Program I/O is expressed by these host operations:
 
 ```text
 write(text)
 read_line(prompt)
 write_stderr(text)
+file_create(directory, name, contents?)
+file_trash(directory, name)
+dir_list(directory)
+file_read(file)
+file_write(file, contents)
 ```
 
 The library exposes `Host`, `StdioHost`, and `InMemoryHost`. An embedding
 application can implement `Host` itself, which means the embedding application
-decides what output, input, and error reporting mean. The VM has no hidden
-global I/O.
+decides what output, input, error reporting, and file access mean. The default
+file methods deny access. `InMemoryHost` and `StdioHost` use the real filesystem.
+The VM has no hidden global I/O.
 
 The host boundary is the only place where a platform front end should contact
 the operating system. The VM does not contain filesystem, network, or process

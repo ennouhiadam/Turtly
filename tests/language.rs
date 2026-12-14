@@ -1,6 +1,28 @@
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use turtly::host::InMemoryHost;
 use turtly::vm::{RunConfig, Vm};
 use turtly::{compile, run_source, Error};
+
+fn temp_dir(label: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "turtly-language-{label}-{}-{nanos}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&path).unwrap();
+    path
+}
+
+fn trtl_path(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('\\', "/")
+        .replace('"', "\\\"")
+}
 
 fn run_with_inputs(source: &str, inputs: &[&str]) -> Result<String, Error> {
     let program = compile(source)?;
@@ -56,9 +78,77 @@ fn paths_are_their_own_type_and_normalise() {
 }
 
 #[test]
+fn constant_paths_are_read_only_and_normalised() {
+    let out = run("const path ROOT = \"~\\\\notes\";\noutput(ROOT, \"|\", ROOT.len());\n");
+    assert_eq!(out, "~/notes | 7");
+    let e = err("const path ROOT = \"~/notes\";\nlet ROOT = 1;\n");
+    assert!(e.message.contains("constant"));
+    let e = err("const path ROOT = \"~/notes\";\npath ROOT = \"~/other\";\n");
+    assert!(e.message.contains("constant"));
+    let e = err("const path ROOT = 3;\n");
+    assert!(e.message.contains("path must start from text"));
+}
+
+#[test]
+fn path_methods_create_list_read_write_and_trash() {
+    let root = temp_dir("methods");
+    let trash = temp_dir("methods-trash");
+    std::env::set_var("TURTLY_TRASH_DIR", &trash);
+    let file = root.join("notes.txt");
+    let root_text = trtl_path(&root);
+    let file_text = trtl_path(&file);
+    let source = format!(
+        "path folder = \"{root_text}\";\npath note = \"{file_text}\";\nfolder.file.create(\"notes.txt\", \"hello\");\noutput(note.read(), \"|\");\nnote.write(\"bye\");\noutput(note.read(), \"|\");\noutput(folder.list());\n"
+    );
+    let out = run(&source);
+    assert_eq!(out, "hello |bye |[notes.txt]");
+    let source = format!(
+        "path folder = \"{root_text}\";\npath note = \"{file_text}\";\nfolder.file.trash(\"notes.txt\");\noutput(folder.list());\n"
+    );
+    assert_eq!(run(&source), "[]");
+    assert!(!file.exists());
+    let e = err(&format!(
+        "path folder = \"{root_text}\";\nfolder.write(\"x\");\n"
+    ));
+    assert!(e.message.contains("folder"));
+    let e = err(&format!(
+        "path folder = \"{root_text}\";\nfolder.file.create(\"../escape.txt\");\n"
+    ));
+    assert!(e.message.contains("slash"));
+    let e = err(&format!("path note = \"{file_text}\";\nnote.read();\n"));
+    assert!(e.message.contains("no file"));
+    std::env::remove_var("TURTLY_TRASH_DIR");
+    std::fs::remove_dir_all(&root).unwrap();
+    std::fs::remove_dir_all(&trash).unwrap();
+}
+
+#[test]
+fn one_based_positions_and_find() {
+    let out = run(
+        "dict x = [10, 20, 30];\noutput(x[1], \"|\", x[2], \"|\", x[-1], \"|\", x.find(20), \"|\", \"banana\".find(\"na\"));\n",
+    );
+    assert_eq!(out, "10 | 20 | 30 | 2 | 3");
+    let e = err("dict x = [10, 20, 30];\noutput(x[0]);\n");
+    assert!(e.message.contains("position 0"));
+    assert!(e.message.contains("positions 1 to 3"));
+    let e = err("dict x = [];\noutput(x[1]);\n");
+    assert!(e.message.contains("no items"));
+}
+
+#[test]
+fn ranges_include_both_bounds() {
+    let out = run(
+        "output(len(range(2, 2)), \"|\", len(range(2, 5)), \"|\", bool(range(2, 2)), \"|\", bool(range(3, 1)), \"|\");\nfor i in range(2, 5): output(i);\noutput(\"|\");\nfor i in range(1, 1000): let last = i;\noutput(last);\n",
+    );
+    assert_eq!(out, "1 | 4 | true | false |2345|1000");
+    let out = run("for i in range(9223372036854775807, 9223372036854775807): output(i);\n");
+    assert_eq!(out, "9223372036854775807");
+}
+
+#[test]
 fn one_dictionary_type_with_separate_namespace() {
     let out = run(
-        "dict x = [\"apple\", 'grape', 50+\" Calories\", 20];\noutput(x);\noutput(\"|\");\noutput(x[0]);\noutput(\"|\");\noutput(x[-1]);\n",
+        "dict x = [\"apple\", 'grape', 50+\" Calories\", 20];\noutput(x);\noutput(\"|\");\noutput(x[1]);\noutput(\"|\");\noutput(x[-1]);\n",
     );
     assert_eq!(out, "[apple, grape, 50 Calories, 20]|apple|20");
 }
@@ -66,7 +156,7 @@ fn one_dictionary_type_with_separate_namespace() {
 #[test]
 fn dictionary_change_add_remove_and_nested_literal() {
     let out = run(
-        "dict x = [1, 2, 3];\nx[1] = \"melon\";\nx.add([\"nested\", 9]);\nx.remove(-1);\noutput(x);\n",
+        "dict x = [1, 2, 3];\nx[2] = \"melon\";\nx.add([\"nested\", 9]);\nx.remove(-1);\noutput(x);\n",
     );
     assert_eq!(out, "[1, melon, 3]");
 }
@@ -78,7 +168,7 @@ fn keyed_dictionaries_read_write_insert_and_remove() {
     );
     assert_eq!(
         out,
-        "[alice: 100, bob: 87, charlie: 92] | 100 | 92 | 3| true | true | 1 | 1"
+        "[alice: 100, bob: 87, charlie: 92] | 100 | 92 | 3| true | true | 2 | 1"
     );
 
     let out = run(
@@ -138,9 +228,9 @@ fn constant_dictionaries_are_deeply_read_only() {
     assert!(e.message.contains("constant"));
     let e = err("const dict C = [\"a\": 1];\nC.add(2);\n");
     assert!(e.message.contains("constant"));
-    let e = err("const C = [[1, 2]];\nC[0][0] = 9;\n");
+    let e = err("const C = [[1, 2]];\nC[1][1] = 9;\n");
     assert!(e.message.contains("constant"));
-    let e = err("const C = [[1]];\nC[0].add(2);\n");
+    let e = err("const C = [[1]];\nC[1].add(2);\n");
     assert!(e.message.contains("constant"));
 }
 
@@ -279,13 +369,13 @@ fn for_over_dictionary_text_and_range() {
     let out = run(
         "dict x = [\"a\", \"b\"];\nfor v in x: output(v);\noutput(\"|\");\nfor c in \"hé✌\": output(c);\noutput(\"|\");\nfor i in range(2, 5): output(i);\noutput(\"|\");\nfor i in range(3, 1): output(\"bad\");\noutput(\"ok\");\n",
     );
-    assert_eq!(out, "ab|hé✌|234|ok");
+    assert_eq!(out, "ab|hé✌|2345|ok");
 }
 
 #[test]
 fn range_does_not_allocate_a_dictionary_and_validates_numbers() {
     let out =
-        run("let total = 0;\nfor i in range(0, 100000):\n    let total += i;\noutput(total);\n");
+        run("let total = 0;\nfor i in range(0, 99999):\n    let total += i;\noutput(total);\n");
     assert_eq!(out, "4999950000");
     let e = err("for i in range(1.5, 3): output(i);\n");
     assert!(e.message.contains("whole"));
@@ -310,7 +400,7 @@ fn function_let_updates_global_or_local() {
 #[test]
 fn local_loop_variable_does_not_clobber_global_of_same_name() {
     let out = run(
-        "let i = 99;\nfunc f():\n    for i in range(0, 2): pass\n    return i;\noutput(f());\noutput(\"|\");\noutput(i);\n",
+        "let i = 99;\nfunc f():\n    for i in range(0, 1): pass\n    return i;\noutput(f());\noutput(\"|\");\noutput(i);\n",
     );
 
     assert_eq!(out, "1|99");
@@ -547,7 +637,7 @@ fn semicolon_inside_one_line_body_does_not_end_it_early() {
 
 #[test]
 fn dictionaries_and_calls_can_span_lines() {
-    let out = run("dict x = [\n  1,\n  2,\n];\noutput(\n  len(x),\n  x[\n    1\n  ]\n);\n");
+    let out = run("dict x = [\n  1,\n  2,\n];\noutput(\n  len(x),\n  x[\n    2\n  ]\n);\n");
     assert_eq!(out, "2 2");
 }
 
@@ -661,9 +751,9 @@ fn colour_is_rejected_with_the_color_spelling() {
 #[test]
 fn plain_dictionary_names_and_methods() {
     let out = run(
-        "dict x = [1, 2];\nx.add(3);\nx.remove(0);\noutput(x, \"|\", x.len(), \"|\", x.contains(2), \"|\", x.find(2), \"|\", x.count(2));\n",
+        "dict x = [1, 2];\nx.add(3);\nx.remove(1);\noutput(x, \"|\", x.len(), \"|\", x.contains(2), \"|\", x.find(2), \"|\", x.count(2));\n",
     );
-    assert_eq!(out, "[2, 3] | 2 | true | 0 | 1");
+    assert_eq!(out, "[2, 3] | 2 | true | 1 | 1");
     let e = err("dict x = [1];\noutput(dict.x);\n");
     assert!(e.message.contains("plain"));
 }
@@ -675,7 +765,7 @@ fn text_methods_work_on_expressions() {
     );
     assert_eq!(
         out,
-        "Hello world | Hello World | ABC | abc|2 | 2 | -1 | true | 5"
+        "Hello world | Hello World | ABC | abc|2 | 3 | -1 | true | 5"
     );
 }
 

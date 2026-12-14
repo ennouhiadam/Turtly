@@ -26,7 +26,7 @@ numbers from another computer.
 
 | Runtime | Version | Role |
 | --- | --- | --- |
-| Turtly | 26.50, `cargo build --release` | Bytecode VM written in Rust |
+| Turtly | 26.51, `cargo build --release` | Bytecode VM written in Rust |
 | Python | CPython 3.12.3 | Interpreter reference |
 | Lua | Lua 5.4.6 | Interpreter reference |
 | QuickJS | 2021-03-27 | Interpreter reference |
