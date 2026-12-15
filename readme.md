@@ -202,8 +202,11 @@ permissions used by `turtly export`.
 
 The extension in [editors/vscode](editors/vscode) adds syntax highlighting,
 snippets, a Turtly file icon theme, and Run and Check commands to VS Code and
-VSCodium. It finds Turtly on `PATH` or in common per-user install locations.
-Build and install instructions are in
+VSCodium. It is published on
+[Open VSX](https://open-vsx.org/extension/ennouhiadam/turtly) as
+`ennouhiadam.turtly` and its VSIX is also attached to every GitHub release. It
+finds Turtly on `PATH` or in common per-user install locations. Build and
+install instructions are in
 [documentation.md](documentation.md#editor-support).
 
 ## Documentation

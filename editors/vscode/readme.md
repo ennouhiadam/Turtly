@@ -83,17 +83,25 @@ the Python standard library.
 
 ## Publish to Open VSX
 
-1. Create an account at `https://open-vsx.org`.
-2. Claim the `ennouhiadam` publisher or change `publisher` in `package.json`.
-3. Create an access token in the Open VSX user settings.
-4. Install `ovsx` and publish:
+Version 0.1.3 is published as
+[`ennouhiadam.turtly`](https://open-vsx.org/extension/ennouhiadam/turtly). To
+publish an update:
+
+1. Sign in at `https://open-vsx.org` with an account that belongs to the
+   `ennouhiadam` namespace, or change `publisher` in `package.json` to a
+   namespace you own.
+2. Create an access token in the Open VSX user settings.
+3. Install `ovsx` and publish:
 
 ```sh
 npx ovsx publish dist/turtly-0.1.3.vsix -p <token>
 ```
 
-The same VSIX can be uploaded through the Open VSX web page. The Visual Studio
-Marketplace uses a different publisher account and the `vsce` tool.
+The same VSIX can be uploaded through the Open VSX web page. Keep the standard
+VSIX asset types and normalized `assets/icon.png` icon path that
+`build_vsix.py` writes; Open VSX rejects the package if the icon entry in the
+manifest does not match a file in the archive. The Visual Studio Marketplace
+uses a different publisher account and the `vsce` tool.
 
 ## Test the grammar
 

@@ -198,12 +198,19 @@ flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
 ```
 
 VSCodium searches [Open VSX](https://open-vsx.org), not the Visual Studio
-Marketplace. The installer works without a registry listing. A searchable
-listing requires publishing the VSIX from an account that owns the
-`ennouhiadam` namespace; [editors/vscode/readme.md](editors/vscode/readme.md#publish-to-open-vsx)
-has the commands. The extension README documents the file icon theme.
-`tests/vscode.rs` runs the grammar test over every example and builds a VSIX
-when Python is available.
+Marketplace. The extension is published there as
+[`ennouhiadam.turtly`](https://open-vsx.org/extension/ennouhiadam/turtly), so
+VSCodium users can search for Turtly in the Extensions view. The installer also
+works without a registry listing by installing the release VSIX. Publishing an
+update requires the VSIX built by `editors/vscode/build_vsix.py`; see
+[editors/vscode/readme.md](editors/vscode/readme.md#publish-to-open-vsx) for the
+commands. The `ennouhiadam` namespace currently has contributor rights, so the
+listing shows Open VSX's unverified-publisher warning; request ownership with
+the namespace issue template at
+[EclipseFdn/open-vsx.org](https://github.com/EclipseFdn/open-vsx.org/issues)
+to remove the warning. The extension README documents the file icon
+theme. `tests/vscode.rs` runs the grammar test over every example and builds a
+VSIX when Python is available.
 
 ## Rust API
 

@@ -73,6 +73,7 @@
 - Extension 0.1.3 highlights the path methods and adds snippets for them, and
   its VSIX uses the standard asset metadata and normalized icon path required by
   Open VSX.
+- Extension 0.1.3 is published on Open VSX as `ennouhiadam.turtly`.
 
 ### Repository and documentation
 

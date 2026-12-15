@@ -124,6 +124,10 @@ For VSCodium, replace `code` with `codium`. For Flatpak VSCodium:
 flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
 ```
 
+The extension is also listed on
+[Open VSX](https://open-vsx.org/extension/ennouhiadam/turtly); search for Turtly
+in VSCodium's Extensions view.
+
 The extension searches `PATH` and common per-user install locations. If your
 binary is elsewhere, set `turtly.executablePath` in the extension settings.
 
@@ -1785,6 +1789,10 @@ For Flatpak VSCodium:
 ```sh
 flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
 ```
+
+The extension is also listed on
+[Open VSX](https://open-vsx.org/extension/ennouhiadam/turtly); search for Turtly
+in VSCodium's Extensions view.
 
 The grammar test checks the syntax highlighting rules against every example.
 A good recording workflow is: keep the Run command bound to a shortcut, keep a
