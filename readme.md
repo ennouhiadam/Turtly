@@ -103,8 +103,9 @@ user:
 - Linux and macOS put `turtly` in `~/.local/bin`.
 - Windows puts `turtly.exe` in `%LOCALAPPDATA%\Turtly\bin` and asks before
   adding that folder to your user `PATH`.
-- The bundled VS Code / VSCodium extension is installed when `code` or `codium`
-  is found. Otherwise the installer saves the VSIX for manual installation.
+- The VS Code / VSCodium extension from the release is installed when `code` or
+  `codium` is found. Otherwise the installer saves the VSIX for manual
+  installation.
 - On Linux, `.trtl` files are registered with the desktop, so double-clicking a
   program opens it in a terminal that stays open after the program exits.
 - Rust is optional. The installer can fetch the official rustup installer with

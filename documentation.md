@@ -176,10 +176,10 @@ terminal. The extension checks `PATH` and common per-user install locations; set
 `turtly.executablePath` when the binary lives somewhere else.
 
 The [latest Turtly
-installer](https://github.com/ennouhiadam/Turtly/releases/latest) installs the
-bundled VSIX with `codium` or `code` when either command is available. If
-neither is found, it saves the VSIX in your Downloads folder so you can install
-it later.
+installer](https://github.com/ennouhiadam/Turtly/releases/latest) downloads the
+release VSIX, verifies its SHA-256 value, and installs it with `codium` or
+`code` when either command is available. If neither is found, it saves the VSIX
+in your Downloads folder so you can install it later.
 
 To install the extension by hand, build the package with the Python standard
 library and pass it to the editor:
