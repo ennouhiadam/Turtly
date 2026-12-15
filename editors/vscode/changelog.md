@@ -6,6 +6,8 @@
   `write` methods.
 - Add snippets for `const path` declarations and path file methods.
 - Update the language reference for 1-based positions and inclusive ranges.
+- Use the standard VSIX asset metadata and a normalized icon path so Open VSX
+  accepts the extension package.
 
 ## 0.1.2
 

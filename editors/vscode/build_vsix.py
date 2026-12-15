@@ -1,5 +1,6 @@
 import argparse
 import json
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -42,6 +43,7 @@ def manifest(package):
     publisher = escape(package["publisher"])
     name = escape(package["name"])
     version = escape(package["version"])
+    icon = escape(package["icon"])
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
@@ -65,10 +67,10 @@ def manifest(package):
   <Dependencies />
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
-    <Asset Type="Microsoft.VisualStudio.Code.Readme" Path="extension/README.md" Addressable="true" />
-    <Asset Type="Microsoft.VisualStudio.Code.Changelog" Path="extension/CHANGELOG.md" Addressable="true" />
-    <Asset Type="Microsoft.VisualStudio.Code.License" Path="extension/LICENSE" Addressable="true" />
-    <Asset Type="Microsoft.VisualStudio.Code.Icon" Path="extension/assets/icon.png" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Changelog" Path="extension/CHANGELOG.md" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/{icon}" Addressable="true" />
   </Assets>
 </PackageManifest>
 """
@@ -76,6 +78,15 @@ def manifest(package):
 
 def build(output):
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    icon = package.get("icon")
+    if (
+        not isinstance(icon, str)
+        or icon.startswith("./")
+        or icon.startswith("../")
+        or icon.startswith("/")
+        or "\\" in icon
+    ):
+        raise SystemExit("package.json icon must be a normalized relative path")
     output.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", CONTENT_TYPES)
@@ -108,6 +119,17 @@ def build(output):
         missing = sorted(required - names)
         if missing:
             raise SystemExit("incomplete VSIX: " + ", ".join(missing))
+        manifest_root = ET.fromstring(archive.read("extension.vsixmanifest"))
+        namespace = {"vsix": "http://schemas.microsoft.com/developer/vsx-schema/2011"}
+        assets = {
+            asset.attrib["Type"]: asset.attrib["Path"]
+            for asset in manifest_root.findall("vsix:Assets/vsix:Asset", namespace)
+        }
+        for asset_path in assets.values():
+            if asset_path not in names:
+                raise SystemExit(f"manifest asset is missing from VSIX: {asset_path}")
+        if assets.get("Microsoft.VisualStudio.Services.Icons.Default") != "extension/" + icon:
+            raise SystemExit("manifest icon does not match package.json")
     print(f"Wrote {output} with {len(FILES) + 2} entries.")
 
 

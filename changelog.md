@@ -70,7 +70,9 @@
   `file.read()`, and `file.write()`.
 - Exported apps opt into file access with the `filesystem` permission; custom
   hosts deny it by default.
-- Extension 0.1.3 highlights the path methods and adds snippets for them.
+- Extension 0.1.3 highlights the path methods and adds snippets for them, and
+  its VSIX uses the standard asset metadata and normalized icon path required by
+  Open VSX.
 
 ### Repository and documentation
 

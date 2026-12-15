@@ -70,5 +70,33 @@ fn vscode_extension_builds_and_grammar_covers_examples() {
     );
     let metadata = fs::metadata(&output).expect("VSIX should exist");
     assert!(metadata.len() > 1024, "VSIX is unexpectedly small");
+    let inspect = Command::new(python)
+        .args([
+            "-c",
+            r#"
+import json, sys, zipfile
+from xml.etree import ElementTree as ET
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    names = set(archive.namelist())
+    package = json.loads(archive.read("extension/package.json"))
+    root = ET.fromstring(archive.read("extension.vsixmanifest"))
+namespace = {"vsix": "http://schemas.microsoft.com/developer/vsx-schema/2011"}
+assets = {asset.attrib["Type"]: asset.attrib["Path"] for asset in root.findall("vsix:Assets/vsix:Asset", namespace)}
+assert package["icon"] == "assets/icon.png", package["icon"]
+assert "extension/assets/icon.png" in names
+assert assets["Microsoft.VisualStudio.Services.Icons.Default"] == "extension/assets/icon.png", assets
+for path in assets.values():
+    assert path in names, path
+"#,
+            output.to_str().unwrap(),
+        ])
+        .output()
+        .expect("VSIX inspection should start");
+    assert!(
+        inspect.status.success(),
+        "VSIX manifest check failed:\n{}{}",
+        String::from_utf8_lossy(&inspect.stdout),
+        String::from_utf8_lossy(&inspect.stderr)
+    );
     fs::remove_file(&output).ok();
 }
