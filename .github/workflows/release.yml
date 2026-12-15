@@ -1,0 +1,254 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  extension:
+    name: Build the editor extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Build the VSIX
+        run: python3 editors/vscode/build_vsix.py
+
+      - name: Upload the VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: editors/vscode/dist/*.vsix
+          if-no-files-found: error
+
+  runtime:
+    name: Build runtime (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-22.04
+            binary: target/release/turtly
+            suffix: ""
+            rustflags: ""
+          - name: windows-x86_64
+            os: windows-latest
+            binary: target/release/turtly.exe
+            suffix: ".exe"
+            rustflags: "-C target-feature=+crt-static"
+          - name: macos-arm64
+            os: macos-15
+            binary: target/release/turtly
+            suffix: ""
+            rustflags: ""
+          - name: macos-x86_64
+            os: macos-15-intel
+            binary: target/release/turtly
+            suffix: ""
+            rustflags: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check the tag version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          cargo_version="${cargo_version%.0}"
+          if [ "$version" != "$cargo_version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $cargo_version" >&2
+            exit 1
+          fi
+
+      - name: Cache cargo build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: runtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml') }}
+          restore-keys: |
+            runtime-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build Turtly
+        shell: bash
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        run: cargo build --release
+
+      - name: Check Linux glibc requirements
+        if: matrix.name == 'linux-x86_64'
+        shell: bash
+        run: |
+          runtime_max=$(objdump -T target/release/turtly | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
+          if [ -z "$runtime_max" ]; then
+            echo "Could not read the glibc requirements" >&2
+            exit 1
+          fi
+          echo "Runtime requires at most ${runtime_max}"
+          newest=$(printf '%s\n%s\n' GLIBC_2.35 "$runtime_max" | sort -V | tail -1)
+          if [ "$newest" != "GLIBC_2.35" ]; then
+            echo "The Linux runtime requires a newer glibc than 2.35" >&2
+            exit 1
+          fi
+
+      - name: Sign the macOS runtime
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          codesign --force --sign - target/release/turtly
+          codesign --verify --verbose=2 target/release/turtly
+
+      - name: Stage the runtime asset
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p artifacts
+          cp "${{ matrix.binary }}" "artifacts/Turtly-$version-${{ matrix.name }}${{ matrix.suffix }}"
+
+      - name: Upload the runtime
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-${{ matrix.name }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: [extension, runtime]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Carry forward the universal installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          for name in \
+            Turtly-Installer-linux-x86_64.tar.gz \
+            Turtly-Installer-windows-x86_64.exe \
+            Turtly-Installer-macos-arm64.tar.gz \
+            Turtly-Installer-macos-x86_64.tar.gz
+          do
+            gh release download --pattern "$name" --dir artifacts --clobber || true
+          done
+
+      - name: Write the release manifest
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          vsix=$(basename artifacts/turtly-*.vsix)
+          extension="${vsix#turtly-}"
+          extension="${extension%.vsix}"
+          hash() {
+            sha256sum "artifacts/$1" | cut -d' ' -f1
+          }
+          {
+            echo "version=$version"
+            echo "extension=$extension"
+            echo "release=https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+            for pair in \
+              "linux-x86_64:Turtly-$version-linux-x86_64" \
+              "windows-x86_64:Turtly-$version-windows-x86_64.exe" \
+              "macos-arm64:Turtly-$version-macos-arm64" \
+              "macos-x86_64:Turtly-$version-macos-x86_64"
+            do
+              key="${pair%%:*}"
+              file="${pair#*:}"
+              echo "$key.file=$file"
+              echo "$key.sha256=$(hash "$file")"
+            done
+            echo "vsix.file=$vsix"
+            echo "vsix.sha256=$(hash "$vsix")"
+          } > artifacts/turtly-manifest.txt
+
+      - name: Check the release manifest
+        shell: bash
+        run: |
+          cd artifacts
+          while IFS='=' read -r key value; do
+            case "$key" in
+              *.file) test -f "$value" || { echo "Missing $value" >&2; exit 1; } ;;
+            esac
+          done < turtly-manifest.txt
+          grep -q '^version=' turtly-manifest.txt
+          grep -q '^vsix.sha256=' turtly-manifest.txt
+
+      - name: Write checksums
+        shell: bash
+        run: |
+          cd artifacts
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS
+
+      - name: Write release notes
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          vsix=$(basename artifacts/turtly-*.vsix)
+          cat > release-notes.md <<EOF
+          Turtly $version is available.
+
+          **Install**
+
+          Download the universal installer for your computer. One installer works
+          with every Turtly release: it asks GitHub for the newest version, checks
+          the release manifest, and installs or updates Turtly for the current user.
+          No administrator password is needed.
+
+          - **Linux x86_64**: extract \`Turtly-Installer-linux-x86_64.tar.gz\`, then run \`./Turtly-Installer-linux-x86_64\`.
+          - **Windows x86_64**: run \`Turtly-Installer-windows-x86_64.exe\`.
+          - **macOS Apple Silicon**: extract \`Turtly-Installer-macos-arm64.tar.gz\`, then run \`./Turtly-Installer-macos-arm64\`.
+          - **macOS Intel**: extract \`Turtly-Installer-macos-x86_64.tar.gz\`, then run \`./Turtly-Installer-macos-x86_64\`.
+          - **Editor extension only**: download \`$vsix\`.
+
+          The Linux installer needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
+          Linux Mint 21, and later releases). On Windows, the installer asks before
+          adding Turtly to your user \`PATH\`; the default is yes. On macOS, right-click
+          the installer and choose Open the first time if Gatekeeper asks.
+
+          After installation, \`turtly --update\` updates the runtime in place. The
+          installer also offers **Repair/Update**, **Uninstall**, and **Cancel** when
+          Turtly is already installed.
+
+          The complete change record is in \`changelog.md\`.
+
+          - Documentation: https://github.com/$GITHUB_REPOSITORY
+          EOF
+
+      - name: List release files
+        shell: bash
+        run: ls -lh artifacts
+
+      - name: Create or update the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Turtly ${{ github.ref_name }}
+          body_path: release-notes.md
+          files: artifacts/*
+          fail_on_unmatched_files: true

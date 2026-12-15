@@ -18,6 +18,7 @@ turtly export <file.trtl> [--format <format>] [--out <path>]
               [--icon <png>] [--file-icon <png>]
               [--sign <identity>] [--no-input]
 turtly info <file>
+turtly --update
 turtly --help
 turtly --version
 ```
@@ -32,6 +33,15 @@ environment variable `TURTLY_SHOW_SUPPRESSED=1` has the same effect.
 
 Exit codes are `0` for success, `1` for a Turtly compile or runtime error, and
 `2` for a command-line usage error.
+
+`turtly --update` reads `turtly-manifest.txt` from the latest GitHub release.
+The manifest records the newest Turtly version, the editor extension version,
+each platform's asset filename, and the SHA-256 checksum of every download.
+Turtly compares the manifest version with the running executable, downloads the
+asset for the current platform, verifies its checksum, and replaces only the
+installed executable. An up-to-date install, a missing asset, a download error,
+or a checksum mismatch leaves the installed executable untouched. The `update`
+spelling is an alias for `--update`.
 
 ## Project files
 
@@ -165,10 +175,10 @@ Run and Check commands that call the real `turtly` binary in the integrated
 terminal. The extension checks `PATH` and common per-user install locations; set
 `turtly.executablePath` when the binary lives somewhere else.
 
-The [Turtly 26.51
-installer](https://github.com/ennouhiadam/Turtly/releases/tag/v26.51) installs
-the bundled VSIX with `codium` or `code` when either command is available. If
-neither is found, it saves the VSIX next to the install log so you can install
+The [latest Turtly
+installer](https://github.com/ennouhiadam/Turtly/releases/latest) installs the
+bundled VSIX with `codium` or `code` when either command is available. If
+neither is found, it saves the VSIX in your Downloads folder so you can install
 it later.
 
 To install the extension by hand, build the package with the Python standard
@@ -190,8 +200,8 @@ flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
 VSCodium searches [Open VSX](https://open-vsx.org), not the Visual Studio
 Marketplace. The installer works without a registry listing. A searchable
 listing requires publishing the VSIX from an account that owns the
-`ennouhiadam` namespace; [installer/readme.md](installer/readme.md) has the
-commands. The extension README documents the file icon theme.
+`ennouhiadam` namespace; [editors/vscode/readme.md](editors/vscode/readme.md#publish-to-open-vsx)
+has the commands. The extension README documents the file icon theme.
 `tests/vscode.rs` runs the grammar test over every example and builds a VSIX
 when Python is available.
 
@@ -304,33 +314,40 @@ a console program; `--no-input` is the available restriction.
 
 ## Desktop installer
 
-The native installer lives in [installer](installer) and is built separately
-from Turtly. It embeds a release build of `turtly` and the editor VSIX, then
-installs them for the current user. The GUI uses `eframe` and `egui`; Turtly
-itself still has no third-party dependencies.
+The desktop installer is a separate Rust project outside this repository. It is
+not part of the MIT-licensed Turtly source, no license is granted for it, and
+Turtly's CI does not build it. The GUI uses `eframe` and `egui`; Turtly itself
+still has no third-party dependencies.
 
-Build the runtime and extension first, then the installer:
-
-```sh
-cargo build --release
-python3 editors/vscode/build_vsix.py
-cargo build --release --manifest-path installer/Cargo.toml
-```
+One universal installer works with every Turtly release. It does not embed a
+runtime or a fixed version. On launch it reads `turtly-manifest.txt` from the
+latest GitHub release, downloads the runtime and editor VSIX for the current
+platform, verifies each SHA-256 value, and installs them for the current user.
+It installs the latest release rather than a version chosen at build time.
 
 The installer writes `turtly` to `~/.local/bin` on Linux and macOS, or to
 `%LOCALAPPDATA%\Turtly\bin` on Windows. It runs `codium` or `code` with
-`--install-extension` when available and otherwise saves the VSIX for manual
-installation. On Linux it runs the same desktop, MIME, and icon registration as
-`turtly install`. On Windows it asks before appending the install folder to
-`HKCU\Environment\Path` and does not touch the system `PATH`. Rust is optional:
-the installer can download the official rustup installer, verify its SHA-256
-checksum, and run a minimal stable-profile install.
+`--install-extension` when available and otherwise saves the VSIX in your
+Downloads folder. On Linux it runs the same desktop, MIME, and icon
+registration as `turtly install`. On Windows it asks before appending the
+install folder to `HKCU\Environment\Path` and does not touch the system `PATH`.
+Rust is optional: the installer can download the official rustup installer,
+verify its SHA-256 checksum, and run a minimal stable-profile install.
 
-`--silent` performs the same install without the window. `--rust`,
-`--no-extension`, and `--help` are the other command-line options. The installer
-never requests administrator rights. Release builds for Linux, Windows, macOS
-Apple Silicon, and macOS Intel are attached to the
-[v26.51 release](https://github.com/ennouhiadam/Turtly/releases/tag/v26.51).
+When Turtly is already installed, the installer shows the installed version and
+offers **Repair/Update**, **Uninstall**, and **Cancel**. **Repair/Update**
+restores the runtime, extension, desktop integration, and selected options.
+**Uninstall** removes the executable, Turtly user data, and Linux desktop
+integration, and leaves the editor extension installed because the editor owns
+that package.
+
+`--silent` performs the same install or update without the window.
+`--silent --uninstall`, `--rust`, `--no-extension`, and `--help` are the other
+command-line options. The installer never requests administrator rights. The
+universal assets use stable names, so
+`releases/latest/download/Turtly-Installer-linux-x86_64.tar.gz` and the matching
+Windows and macOS names keep working across releases. The Linux build needs
+glibc 2.35 or newer.
 
 ## Repository layout
 
@@ -348,6 +365,7 @@ src/
   error.rs        friendly error type
   limits.rs       call, parse, dictionary, and text limits
   cli.rs          command-line dispatch and export orchestration
+  update.rs       release manifest, checksum verification, self-update
   packaging.rs    embedded apps, archives, desktop/MIME metadata, packaging
   lib.rs          public library surface
 tests/
@@ -361,12 +379,15 @@ examples/         runnable example programs
 bench/            benchmark programs, harness, method, and results
 assets/           embedded app and file icons
 editors/vscode/   VS Code and VSCodium extension
-installer/        native desktop installer that bundles Turtly and the VSIX
 packaging/        pinned AppImage runtime and its license
 docs/             specification, safety, icons, and app-layer design
+changelog.md      release change record
 .githooks/        pre-commit and pre-push hygiene checks
-.github/          CI and installer release workflows
+.github/          CI and release workflows
 ```
+
+The desktop installer is distributed separately and is not source code in
+this repository.
 
 ## Tests
 
@@ -376,15 +397,15 @@ cargo test --test language
 cargo test --test packaging
 cargo test --test repository_hygiene
 cargo test --test docs
-cargo test --manifest-path installer/Cargo.toml
 ```
 
 The packaging tests export a real app and inspect the bytes. They run on every
 supported operating system where the format is meaningful. AppImage and RPM
-tests skip when `mksquashfs` or `nfpm` is missing. The installer tests cover
-SHA-256 verification and the Windows `PATH` parser. The repository hygiene test
-scans every tracked file type for comments and scans the complete git history
-for secrets, private keys, personal paths, and unapproved email addresses.
+tests skip when `mksquashfs` or `nfpm` is missing. The update tests cover
+manifest parsing, version comparison, and SHA-256 verification. The repository
+hygiene test scans every tracked file type for comments and scans the complete
+git history for secrets, private keys, personal paths, and unapproved email
+addresses.
 
 Run the full check before committing:
 
@@ -392,9 +413,6 @@ Run the full check before committing:
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-cargo fmt --manifest-path installer/Cargo.toml -- --check
-cargo clippy --manifest-path installer/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path installer/Cargo.toml
 ```
 
 ## Troubleshooting

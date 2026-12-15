@@ -56,6 +56,7 @@ fn dispatch(args: &[String]) -> Result<i32, String> {
         "check" => check_command(&args[1..]),
         "new" => new_command(&args[1..]),
         "install" => install_command(&args[1..]),
+        "--update" | "update" => crate::update::run_update(),
         "export" => export_command(&args[1..]),
         "info" => info_command(&args[1..]),
         other if other.ends_with(".trtl") => run_command(args),
@@ -579,6 +580,7 @@ fn print_help() {
            turtly install\n\
            turtly export <file.trtl> [--format app|zip|tar.gz|appimage|deb|rpm|aur] [--out path]\n\
            turtly info <file>\n\
+           turtly --update\n\
            turtly <file.trtl>\n\
            turtly --version\n\
          \n\

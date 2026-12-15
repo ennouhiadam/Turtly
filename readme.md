@@ -76,18 +76,25 @@ on.
   recipes.
 - A dependency-free VS Code and VSCodium extension with syntax highlighting,
   snippets, file icons, and Run and Check commands.
+- A self-update command that verifies the new executable against the release
+  manifest before replacing the installed copy.
 
 ## Install
 
 Download the installer for your computer from the
-[Turtly 26.51 release](https://github.com/ennouhiadam/Turtly/releases/tag/v26.51):
+[latest Turtly release](https://github.com/ennouhiadam/Turtly/releases/latest):
 
 | Platform | Installer |
 | --- | --- |
-| Linux x86_64 | `Turtly-Installer-26.51-linux-x86_64.tar.gz` |
-| Windows x86_64 | `Turtly-Installer-26.51-windows-x86_64.exe` |
-| macOS Apple Silicon | `Turtly-Installer-26.51-macos-arm64.tar.gz` |
-| macOS Intel | `Turtly-Installer-26.51-macos-x86_64.tar.gz` |
+| Linux x86_64 | `Turtly-Installer-linux-x86_64.tar.gz` |
+| Windows x86_64 | `Turtly-Installer-windows-x86_64.exe` |
+| macOS Apple Silicon | `Turtly-Installer-macos-arm64.tar.gz` |
+| macOS Intel | `Turtly-Installer-macos-x86_64.tar.gz` |
+
+One installer works with every Turtly release. It asks GitHub for the newest
+version when it starts, checks the release manifest's SHA-256 values, and then
+installs or updates the runtime and editor extension. The filenames above do not
+change between releases.
 
 Extract the `.tar.gz` files and run the installer. On Windows, run the `.exe`.
 The installer needs no administrator password and installs only for the current
@@ -126,8 +133,30 @@ install -m 755 target/release/turtly ~/.local/bin/turtly
 
 On Linux, `turtly install` registers `.trtl` files, the Turtly icons, and the
 terminal launcher for the current user. It writes only to XDG user directories
-and does not need root access. Installer details are in
-[installer/readme.md](installer/readme.md).
+and does not need root access.
+
+The installer is maintained as a separate project outside this MIT-licensed
+repository. Its source is not part of this repository and no license is granted
+for it.
+
+## Updating
+
+Ask Turtly to update itself:
+
+```sh
+turtly --update
+```
+
+Turtly reads the newest release manifest from GitHub, compares its version with
+the running executable, downloads the build for your platform, verifies its
+SHA-256 checksum, and replaces only the installed executable. If the checksum
+does not match, the old executable is kept. If you are already current, it says
+so and exits without changing anything.
+
+You can also open the installer and choose **Repair/Update**. That restores the
+runtime, editor extension, desktop integration, and any optional Rust or Windows
+`PATH` setup. **Uninstall** removes Turtly; **Cancel** closes the installer
+without changing anything.
 
 ## Hello, Turtly
 
@@ -185,6 +214,7 @@ Build and install instructions are in
 - [docs/spec.md](docs/spec.md) is the complete language specification.
 - [docs/safety.md](docs/safety.md) explains permissions, limits, and the host
   boundary.
+- [changelog.md](changelog.md) lists the changes in this release.
 - [docs/app_syntax.md](docs/app_syntax.md) describes the app layer and local
   save design planned beyond 26.51.
 - [docs/icons.md](docs/icons.md) lists the icon identifiers used by the app
@@ -202,6 +232,9 @@ portable ZIP and a per-user registry helper for `.trtl` association.
 
 ## License
 
-The source code, documentation, examples, and packaging scripts are MIT
-licensed. The Turtly name and logos are brand assets; see
+The source code, documentation, examples, and packaging scripts in this
+repository are MIT licensed. The Turtly name and logos are brand assets; see
 [trademarks.md](trademarks.md).
+
+The desktop installer is distributed separately and is not source code in this
+repository.

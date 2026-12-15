@@ -9,6 +9,7 @@ pub mod lexer;
 pub mod limits;
 pub mod packaging;
 pub mod parser;
+pub mod update;
 pub mod value;
 pub mod vm;
 
