@@ -25,8 +25,8 @@
 ## What is Turtly?
 
 Turtly is a small, indentation-based language written in Rust. It compiles
-`.trtl` source to bytecode and runs it on a stack VM. Programs can be exported
-as standalone console apps for Linux, macOS, and Windows.
+`.trtl` source to bytecode and runs it on a stack VM. The same source can be
+exported as a standalone console app on Linux, macOS, and Windows.
 
 Version 26.51.1 is a console language and toolchain. The windowed app layer is
 a design preview, not part of this release. The honest list of what is missing
