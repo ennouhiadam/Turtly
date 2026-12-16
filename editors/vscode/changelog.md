@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- Shorten the marketplace README and description so the listing explains what
+  the extension is, how to install Turtly, and where to go next.
+- Move build and publish instructions to `development.md`.
+
 ## 0.1.3
 
 - Highlight the path `file.create`, `file.trash`, `list`, `read`, and

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Added `roadmap.md`, the ordered plan from 26.51 to 1.0.
+- Shortened the README into a landing page with a single install link.
+- Shortened the editor extension README and description for Open VSX.
+- Bumped the extension to 0.1.4 and prepared its VSIX for the next publish.
+- Moved extension build and publish instructions to
+  `editors/vscode/development.md`.
+
 ## 26.51
 
 15 December 2026

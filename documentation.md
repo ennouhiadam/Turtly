@@ -187,14 +187,14 @@ library and pass it to the editor:
 ```sh
 cd editors/vscode
 python3 build_vsix.py
-code --install-extension dist/turtly-0.1.3.vsix
+code --install-extension dist/turtly-0.1.4.vsix
 ```
 
-For VSCodium, use `codium --install-extension dist/turtly-0.1.3.vsix`. When
+For VSCodium, use `codium --install-extension dist/turtly-0.1.4.vsix`. When
 VSCodium is installed from Flatpak, use:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.4.vsix
 ```
 
 VSCodium searches [Open VSX](https://open-vsx.org), not the Visual Studio
@@ -203,7 +203,7 @@ Marketplace. The extension is published there as
 VSCodium users can search for Turtly in the Extensions view. The installer also
 works without a registry listing by installing the release VSIX. Publishing an
 update requires the VSIX built by `editors/vscode/build_vsix.py`; see
-[editors/vscode/readme.md](editors/vscode/readme.md#publish-to-open-vsx) for the
+[editors/vscode/development.md](editors/vscode/development.md) for the
 commands. The `ennouhiadam` namespace is verified, so the listing does not show
 Open VSX's unverified-publisher warning. The extension README documents the file icon
 theme. `tests/vscode.rs` runs the grammar test over every example and builds a
@@ -385,6 +385,7 @@ assets/           embedded app and file icons
 editors/vscode/   VS Code and VSCodium extension
 packaging/        pinned AppImage runtime and its license
 docs/             specification, safety, icons, and app-layer design
+roadmap.md        ordered plan from 26.51 to 1.0
 changelog.md      release change record
 .githooks/        pre-commit and pre-push hygiene checks
 .github/          CI and release workflows

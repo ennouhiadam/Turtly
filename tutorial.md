@@ -115,13 +115,13 @@ Build and install the VS Code or VSCodium extension:
 ```sh
 cd editors/vscode
 python3 build_vsix.py
-code --install-extension dist/turtly-0.1.3.vsix
+code --install-extension dist/turtly-0.1.4.vsix
 ```
 
 For VSCodium, replace `code` with `codium`. For Flatpak VSCodium:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.4.vsix
 ```
 
 The extension is also listed on
@@ -1775,19 +1775,19 @@ python3 build_vsix.py
 Install the VSIX in VS Code:
 
 ```sh
-code --install-extension dist/turtly-0.1.3.vsix
+code --install-extension dist/turtly-0.1.4.vsix
 ```
 
 Install it in VSCodium:
 
 ```sh
-codium --install-extension dist/turtly-0.1.3.vsix
+codium --install-extension dist/turtly-0.1.4.vsix
 ```
 
 For Flatpak VSCodium:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.3.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.4.vsix
 ```
 
 The extension is also listed on
