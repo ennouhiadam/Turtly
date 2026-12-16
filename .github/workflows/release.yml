@@ -215,8 +215,7 @@ jobs:
         shell: bash
         run: |
           previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
-            --jq '.[] | select(.tag_name != env.GITHUB_REF_NAME) | .tag_name' \
-            | head -n 1)
+            --jq '[.[] | select(.tag_name != env.GITHUB_REF_NAME)][0].tag_name // empty')
           if [ -z "$previous" ]; then
             echo "No previous release found to supply the universal installers" >&2
             exit 1
