@@ -137,6 +137,22 @@ jobs:
           restore-keys: |
             runtime-${{ runner.os }}-${{ runner.arch }}-
 
+      - name: Verify runner architecture
+        shell: bash
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          case "$NAME" in
+            macos-arm64) expected=arm64 ;;
+            *) expected=x86_64 ;;
+          esac
+          actual=$(uname -m)
+          if [ "$actual" != "$expected" ]; then
+            echo "Expected a $expected runner for $NAME, found $actual" >&2
+            exit 1
+          fi
+          echo "Building $NAME on $actual"
+
       - name: Build Turtly
         shell: bash
         env:
