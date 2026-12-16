@@ -1,9 +1,9 @@
 [package]
 name = "turtly"
-version = "26.51.0"
+version = "26.51.1"
 edition = "2021"
 authors = ["Turtly contributors"]
-description = "Turtly: a friendly language for desktop apps and 2D games"
+description = "Turtly: a friendly console language for learning and small programs"
 license = "MIT"
 rust-version = "1.82"
 

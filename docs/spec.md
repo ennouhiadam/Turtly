@@ -1,8 +1,11 @@
 # Turtly language specification
 
-This document describes Turtly v26.51 as implemented by this repository. It is
+This document describes Turtly v26.51.1 as implemented by this repository. It is
 the source of truth for language behaviour and for the integration tests in
-`tests/language.rs`.
+`tests/language.rs`. New to the language? Start with the
+[tutorial](../tutorial.md). For the command line, editor, exports, and Rust API,
+see [documentation.md](../documentation.md). For what 26.51.1 does not do, see
+[limitations.md](limitations.md).
 
 ## Contents
 

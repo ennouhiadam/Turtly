@@ -57,17 +57,32 @@ Keep the standard VSIX asset types and the normalized `assets/icon.png` icon
 path that `build_vsix.py` writes. Open VSX rejects a package when the icon entry
 in the manifest does not match a file in the archive.
 
-## Test the grammar
+## Test the extension
 
 The grammar test reads every file in `examples/`, applies the TextMate rules
 with a small scanner, and fails on any character that the grammar does not
-cover.
+cover. The language helper tests use only Node's built-in `assert` module.
 
 ```sh
 python3 test/grammar_test.py
+node test/language_test.js
 ```
 
-The repository test suite calls the same script from `tests/vscode.rs`.
+The repository test suite calls both scripts from `tests/vscode.rs` and checks
+that the VSIX contains `extension.js` and `language.js`.
+
+## Extension layout
+
+- `extension.js` registers commands, diagnostics, and VS Code providers.
+- `language.js` holds the dependency-free language data and pure helpers for
+  completion, hover, signatures, symbols, references, folding, and check
+  output parsing.
+- `test/language_test.js` tests `language.js` without loading VS Code.
+
+Diagnostics run `turtly check` on a temporary `.trtl` file containing the
+current editor buffer, debounce changes by 300 ms, and ignore stale results.
+They cover lexer, parser, and compiler errors; runtime errors appear in the
+terminal when a program runs.
 
 ## Scope names
 

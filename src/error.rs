@@ -10,6 +10,12 @@ pub enum ErrorKind {
     Usage,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StackFrame {
+    pub function: String,
+    pub line: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct Error {
     pub kind: ErrorKind,
@@ -17,6 +23,8 @@ pub struct Error {
     pub message: String,
     pub source_line: Option<String>,
     pub column: Option<usize>,
+    pub stack: Vec<StackFrame>,
+    pub stack_omitted: usize,
 }
 
 impl Error {
@@ -27,7 +35,15 @@ impl Error {
             message: message.into(),
             source_line: None,
             column: None,
+            stack: Vec::new(),
+            stack_omitted: 0,
         }
+    }
+
+    pub fn with_stack(mut self, stack: Vec<StackFrame>, omitted: usize) -> Self {
+        self.stack = stack;
+        self.stack_omitted = omitted;
+        self
     }
 
     pub fn with_source(mut self, source_line: impl Into<String>) -> Self {
@@ -74,6 +90,15 @@ impl fmt::Display for Error {
                     .map(|c| if c == '\t' { '\t' } else { ' ' })
                     .collect::<String>();
                 writeln!(f, "  {pad}^")?;
+            }
+        }
+        if !self.stack.is_empty() {
+            writeln!(f, "Turtly call stack:")?;
+            for frame in &self.stack {
+                writeln!(f, "  at {} (line {})", frame.function, frame.line)?;
+            }
+            if self.stack_omitted > 0 {
+                writeln!(f, "  ... and {} more calls", self.stack_omitted)?;
             }
         }
         Ok(())

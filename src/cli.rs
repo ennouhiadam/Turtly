@@ -477,7 +477,7 @@ fn export_command(args: &[String]) -> Result<i32, String> {
             println!("Upload each folder as its own AUR package after filling in the release URL and checksums.");
             return Ok(0);
         }
-        _ => unreachable!("format was checked above"),
+        _ => return Err(format!("Oops! I don't know the export format `{format}`.")),
     }
 
     println!("Exported `{}` as {}.", info.name, format_name(&format));

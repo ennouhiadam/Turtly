@@ -56,6 +56,10 @@ impl Dictionary {
     }
 
     pub fn display(&self) -> String {
+        self.display_nested(&mut HashSet::new(), 0)
+    }
+
+    fn display_nested(&self, seen: &mut HashSet<usize>, depth: usize) -> String {
         let mut out = String::from("[");
         match &self.entries {
             DictEntries::List(items) => {
@@ -63,7 +67,7 @@ impl Dictionary {
                     if index > 0 {
                         out.push_str(", ");
                     }
-                    out.push_str(&value.display());
+                    out.push_str(&value.display_nested(seen, depth));
                 }
             }
             DictEntries::Keyed(entries) => {
@@ -71,9 +75,9 @@ impl Dictionary {
                     if index > 0 {
                         out.push_str(", ");
                     }
-                    out.push_str(&key.display());
+                    out.push_str(&key.display_nested(seen, depth));
                     out.push_str(": ");
-                    out.push_str(&value.display());
+                    out.push_str(&value.display_nested(seen, depth));
                 }
             }
         }
@@ -82,16 +86,28 @@ impl Dictionary {
     }
 
     pub fn equals(&self, other: &Dictionary) -> bool {
+        self.equals_nested(other, &mut HashSet::new(), 0)
+    }
+
+    fn equals_nested(
+        &self,
+        other: &Dictionary,
+        seen: &mut HashSet<(usize, usize)>,
+        depth: usize,
+    ) -> bool {
         match (&self.entries, &other.entries) {
             (DictEntries::List(a), DictEntries::List(b)) => {
-                a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.equals(y))
+                a.len() == b.len()
+                    && a.iter()
+                        .zip(b.iter())
+                        .all(|(x, y)| x.equals_nested(y, seen, depth))
             }
             (DictEntries::Keyed(a), DictEntries::Keyed(b)) => {
                 a.len() == b.len()
                     && a.iter().all(|(key, value)| {
                         b.iter()
-                            .find(|(known, _)| known.equals(key))
-                            .is_some_and(|(_, known)| known.equals(value))
+                            .find(|(known, _)| known.equals_nested(key, seen, depth))
+                            .is_some_and(|(_, known)| known.equals_nested(value, seen, depth))
                     })
             }
             _ => false,
@@ -421,22 +437,49 @@ impl Value {
     }
 
     pub fn display(&self) -> String {
+        self.display_nested(&mut HashSet::new(), 0)
+    }
+
+    fn display_nested(&self, seen: &mut HashSet<usize>, depth: usize) -> String {
         match self {
             Value::Uninit => "<uninitialised>".to_string(),
             Value::Null => "null".to_string(),
             Value::Number(n) => n.text(),
             Value::Bool(b) => b.to_string(),
             Value::Text(s) | Value::Path(s) => s.to_string(),
-            Value::Dict(items) => match items.try_borrow() {
-                Ok(items) => items.display(),
-                Err(_) => "[...]".to_string(),
-            },
+            Value::Dict(items) => {
+                let key = Rc::as_ptr(items) as usize;
+                if depth >= 64 {
+                    return "[...]".to_string();
+                }
+                if !seen.insert(key) {
+                    return "<cycle>".to_string();
+                }
+                let text = match items.try_borrow() {
+                    Ok(items) => items.display_nested(seen, depth + 1),
+                    Err(_) => "[...]".to_string(),
+                };
+                seen.remove(&key);
+                text
+            }
             Value::Range { start, stop } => format!("range({start}, {stop})"),
             Value::Iterator(_) => "<loop>".to_string(),
         }
     }
 
     pub fn equals(&self, other: &Value) -> bool {
+        self.equals_nested(other, &mut HashSet::new(), 0)
+    }
+
+    fn equals_nested(
+        &self,
+        other: &Value,
+        seen: &mut HashSet<(usize, usize)>,
+        depth: usize,
+    ) -> bool {
+        if depth >= 256 {
+            return false;
+        }
         match (self, other) {
             (Value::Null, Value::Null) => true,
             (Value::Number(a), Value::Number(b)) => a.equals(*b),
@@ -447,11 +490,16 @@ impl Value {
                 if Rc::ptr_eq(a, b) {
                     return true;
                 }
-                let (a, b) = match (a.try_borrow(), b.try_borrow()) {
-                    (Ok(a), Ok(b)) => (a, b),
-                    _ => return false,
+                let pair = (Rc::as_ptr(a) as usize, Rc::as_ptr(b) as usize);
+                if !seen.insert(pair) {
+                    return true;
+                }
+                let equal = match (a.try_borrow(), b.try_borrow()) {
+                    (Ok(a), Ok(b)) => a.equals_nested(&b, seen, depth + 1),
+                    _ => false,
                 };
-                a.equals(&b)
+                seen.remove(&pair);
+                equal
             }
             (Value::Range { start: a, stop: b }, Value::Range { start: c, stop: d }) => {
                 a == c && b == d

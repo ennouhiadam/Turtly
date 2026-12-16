@@ -123,7 +123,13 @@ fn collect_uppercase_markdown(root: &Path, dir: &Path, errors: &mut Vec<String>)
         }
         if name != name.to_lowercase() {
             let relative = path.strip_prefix(root).unwrap_or(&path);
-            errors.push(relative.display().to_string());
+            let governance = matches!(
+                relative.to_str(),
+                Some("CONTRIBUTING.md" | "CODE_OF_CONDUCT.md" | "SECURITY.md")
+            );
+            if !governance {
+                errors.push(relative.display().to_string());
+            }
         }
     }
 }

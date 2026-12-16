@@ -846,3 +846,56 @@ fn membership_works_for_dictionaries_and_text() {
     );
     assert_eq!(out, "true | true | true | true");
 }
+
+#[test]
+fn cyclic_dictionaries_display_and_compare_without_crashing() {
+    let out = run(
+        "dict d = [];\nd.add(d);\noutput.nl(d);\ndict e = [];\ne.add(e);\noutput.nl(d == d, \"|\", d == e);\n",
+    );
+    assert_eq!(out, "[<cycle>]\ntrue | true\n");
+    let out = run(
+        "dict a = [\"x\"];\ndict b = [\"x\"];\ndict c = [\"y\"];\noutput.nl(a == b, \"|\", a == c);\n",
+    );
+    assert_eq!(out, "true | false\n");
+    let out = run(
+        "dict a = [1];\ndict b = [1];\na.add(a);\nb.add(b);\noutput.nl(a == b, \"|\", a == a);\n",
+    );
+    assert_eq!(out, "true | true\n");
+}
+
+#[test]
+fn runtime_errors_include_the_turtly_call_stack() {
+    let error = err(
+        "func inner():\n    return 1 / 0;\nfunc outer():\n    return inner();\noutput.nl(outer());\n",
+    );
+    assert_eq!(error.line, 2);
+    let frames: Vec<(&str, u32)> = error
+        .stack
+        .iter()
+        .map(|frame| (frame.function.as_str(), frame.line))
+        .collect();
+    assert_eq!(
+        frames,
+        vec![("inner", 2), ("outer", 4), ("main program", 5)]
+    );
+    let text = error.to_string();
+    assert!(text.contains("Turtly call stack:"));
+    assert!(text.contains("  at inner (line 2)"));
+    assert!(text.contains("  at outer (line 4)"));
+    assert!(text.contains("  at main program (line 5)"));
+    let top_level = err("output.nl(1 / 0);\n");
+    assert!(top_level.stack.is_empty());
+    assert!(!top_level.to_string().contains("Turtly call stack:"));
+}
+
+#[test]
+fn deeply_nested_error_stacks_are_shortened_with_a_count() {
+    let error = err(
+        "func dive(n):\n    if n == 0:\n        return 1 / 0;\n    return dive(n - 1);\noutput.nl(dive(30));\n",
+    );
+    assert_eq!(error.stack.len(), 20);
+    assert!(error.stack_omitted > 0);
+    let text = error.to_string();
+    assert!(text.contains("... and"));
+    assert!(text.contains("more calls"));
+}

@@ -21,6 +21,7 @@ CONTENT_TYPES = """<?xml version="1.0" encoding="utf-8"?>
 FILES = [
     "package.json",
     "extension.js",
+    "language.js",
     "language-configuration.json",
     "syntaxes/turtly.tmLanguage.json",
     "snippets/turtly.json",
@@ -88,9 +89,15 @@ def build(output):
     ):
         raise SystemExit("package.json icon must be a normalized relative path")
     output.parent.mkdir(parents=True, exist_ok=True)
+    def write_entry(archive, name, data):
+        info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        info.external_attr = 0o644 << 16
+        archive.writestr(info, data)
+
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("[Content_Types].xml", CONTENT_TYPES)
-        archive.writestr("extension.vsixmanifest", manifest(package))
+        write_entry(archive, "[Content_Types].xml", CONTENT_TYPES.encode("utf-8"))
+        write_entry(archive, "extension.vsixmanifest", manifest(package).encode("utf-8"))
         for entry in FILES:
             if isinstance(entry, tuple):
                 relative, archive_name = entry
@@ -99,13 +106,15 @@ def build(output):
             source = ROOT / relative
             if not source.is_file():
                 raise SystemExit(f"missing extension file: {relative}")
-            archive.write(source, "extension/" + archive_name)
+            write_entry(archive, "extension/" + archive_name, source.read_bytes())
     with zipfile.ZipFile(output) as archive:
         names = set(archive.namelist())
         required = {
             "[Content_Types].xml",
             "extension.vsixmanifest",
             "extension/package.json",
+            "extension/extension.js",
+            "extension/language.js",
             "extension/syntaxes/turtly.tmLanguage.json",
             "extension/snippets/turtly.json",
             "extension/fileicons/turtly-icon-theme.json",

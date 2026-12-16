@@ -4,7 +4,7 @@ use std::rc::Rc;
 use crate::bytecode::{
     Builtin, CompareOp, Constant, ExceptionEntry, Function, Method, Op, Program, RoundOp,
 };
-use crate::error::{Error, ErrorKind};
+use crate::error::{Error, ErrorKind, StackFrame};
 use crate::host::Host;
 use crate::limits::{MAX_CALL_DEPTH, MAX_DICT_ITEMS, MAX_TEXT_REPEAT_BYTES};
 use crate::value::{normalize_path, DictEntries, DictRef, IterValue, Number, Value};
@@ -1495,7 +1495,34 @@ impl<'a> Vm<'a> {
     }
 
     fn runtime_error(&self, line: u32, message: impl Into<String>) -> Error {
-        Error::new(ErrorKind::Runtime, line, message).attach_source(&self.program.source)
+        let error =
+            Error::new(ErrorKind::Runtime, line, message).attach_source(&self.program.source);
+        if self.frames.len() <= 1 {
+            return error;
+        }
+        const MAX_FRAMES: usize = 20;
+        let total = self.frames.len();
+        let mut stack = Vec::with_capacity(total.min(MAX_FRAMES));
+        for index in (0..total).rev().take(MAX_FRAMES) {
+            let frame = self.frames[index];
+            let function = self.function_for(&frame);
+            let frame_line = if index + 1 == total {
+                line
+            } else {
+                function.line_at(self.frames[index + 1].call_pc)
+            };
+            let name = if function.name == "<main>" {
+                "main program".to_string()
+            } else {
+                function.name.clone()
+            };
+            stack.push(StackFrame {
+                function: name,
+                line: frame_line,
+            });
+        }
+        let omitted = total.saturating_sub(MAX_FRAMES);
+        error.with_stack(stack, omitted)
     }
 
     fn internal_error(&self, line: u32) -> Error {
@@ -2236,7 +2263,7 @@ impl<'a> Vm<'a> {
                     }
                     Method::Up => text.chars().flat_map(|c| c.to_uppercase()).collect(),
                     Method::Low => text.chars().flat_map(|c| c.to_lowercase()).collect(),
-                    _ => unreachable!(),
+                    _ => return Err(self.internal_error(line)),
                 };
                 Ok(Value::text(result))
             }

@@ -237,7 +237,13 @@ fn strip_comments(source: &str) -> Result<String, Error> {
         i += 1;
     }
 
-    Ok(String::from_utf8(out).expect("replacing ASCII bytes with spaces preserves UTF-8"))
+    String::from_utf8(out).map_err(|_| {
+        Error::new(
+            ErrorKind::Lex,
+            1,
+            "The source could not be read as UTF-8 text.",
+        )
+    })
 }
 
 fn make_error(source: &str, line: u32, message: impl Into<String>) -> Error {

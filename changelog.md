@@ -1,14 +1,80 @@
 # Changelog
 
-## Unreleased
+## 26.51.1
 
-- Added `roadmap.md`, the ordered plan from 26.51 to 1.0.
-- Shortened the README into a landing page with a single install link.
-- Shortened the editor extension README and description for Open VSX.
-- Bumped the extension to 0.1.4 and published it on Open VSX as
-  `ennouhiadam.turtly`.
-- Moved extension build and publish instructions to
-  `editors/vscode/development.md`.
+16 December 2026
+
+### Reliability
+
+- Made dictionary display and equality cycle-safe, including self-referential
+  dictionaries. Cyclic output uses `<cycle>` markers; depth guards stop
+  extremely deep display and equality work with a friendly result instead of a
+  Rust stack overflow.
+- Added a Turtly call stack to runtime errors. Errors show the failing function
+  frames and call sites, keep at most 20 frames, and report how many older
+  frames were omitted.
+- Audited panic paths in the lexer, parser, compiler, VM, CLI, filesystem
+  helpers, and packaging code. Malformed input now becomes a friendly error
+  instead of a Rust backtrace.
+- Added deterministic robustness tests and `cargo-fuzz` targets for the lexer,
+  parser, compiler, VM, filesystem path helpers, and Mach-O reader, plus a
+  scheduled fuzzing workflow.
+- Added malformed Mach-O and path/name tests to the packaging and filesystem
+  suites.
+
+### Release integrity
+
+- The release workflow now verifies that the pushed tag, the checked-out
+  commit, the `Cargo.toml` version, and the extension version agree before
+  building anything.
+- The release manifest records the full source commit as `commit=<sha>`.
+  Existing 26.51 update clients ignore the new key.
+- Added a CycloneDX SBOM generator in `tools/sbom.py` and publish the SBOM with
+  every release.
+- The release workflow signs `SHA256SUMS` with keyless Sigstore signing, verifies
+  the signature, and publishes the signature and certificate with the release.
+- Linux x86_64 builds are compiled twice and compared byte-for-byte. The
+  workflow also fails if the Linux runtime needs a glibc newer than 2.35.
+- Documented the historical `v26.51` provenance mismatch in
+  `docs/limitations.md` and `docs/releases.md` instead of claiming the tag and
+  every refreshed asset came from one commit. From 26.51.1 onward, tags are not
+  moved or refreshed in place.
+
+### Editor extension 0.2.0
+
+- Added dependency-free completion for keywords, built-ins, methods, functions,
+  parameters, and local variables, filtered by scope.
+- Added hover help, signature help, go-to-definition, find references,
+  scope-aware highlighting, rename validation, document symbols, and folding
+  ranges.
+- Added compile-time diagnostics from `turtly check` on a temporary copy of the
+  current buffer, with a 300 ms debounce, cancellation, and stale-result
+  protection.
+- Added quick fixes for `colour` to `color` and a single comparison `=` to `==`,
+  plus a **Turtly: Show Output** command and output channel.
+- Made VSIX builds byte-for-byte reproducible by fixing ZIP timestamps and
+  ordering, and added extension syntax checks, helper tests, and a rebuild
+  comparison to `tests/vscode.rs`.
+- Updated the extension package, README, development notes, changelog, builder,
+  and VSIX tests for 0.2.0. The 0.2.0 VSIX is attached to the release; install
+  that file if the Open VSX listing has not caught up.
+
+### Governance and documentation
+
+- Added `docs/limitations.md`, `docs/versioning.md`, and `docs/releases.md` with
+  scope, support, deprecation, release-integrity, reproducible-build, SBOM,
+  signing and installer-release guidance.
+- Added `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue templates,
+  and a pull request template.
+- Allowed only those three standard governance Markdown filenames to use
+  uppercase; every other Markdown filename remains lowercase.
+- Rewrote `tutorial.md` as a sequential 15-chapter beginner course and reduced
+  `documentation.md` to a command, project, editor, export, API, and index
+  reference so it no longer duplicates the tutorial or the specification.
+- Shortened the README into a landing page with accurate 26.51.1 scope and
+  links to limitations, contributing, and security.
+- Added the ordered plan from 26.51 to 1.0 in `roadmap.md`.
+- Bumped the runtime version to 26.51.1.
 
 ## 26.51
 

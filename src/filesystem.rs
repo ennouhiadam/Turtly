@@ -138,6 +138,14 @@ pub(crate) fn file_write(file: &str, contents: &str) -> Result<(), String> {
     fs::write(&path, contents).map_err(|error| format!("I couldn't write `{file}`: {error}"))
 }
 
+pub fn resolve_path(path: &str) -> Result<PathBuf, String> {
+    resolve(path)
+}
+
+pub fn validate_file_name(name: &str) -> Result<(), String> {
+    validate_name(name)
+}
+
 fn resolve(path: &str) -> Result<PathBuf, String> {
     if path == "~" {
         return home_dir().ok_or_else(|| "I couldn't find your home folder for `~`.".to_string());
@@ -420,5 +428,38 @@ mod tests {
         assert!(file_create(root_text, "", None).is_err());
         assert!(file_create(&root.join("missing").to_string_lossy(), "x", None).is_err());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn random_paths_and_invalid_names_never_panic() {
+        let root = temp_dir("fuzz");
+        let root_text = root.to_str().unwrap();
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let alphabet = [
+            '/', '\\', '\0', '.', 'a', ' ', '~', ':', '*', '?', '"', '\n', 'é',
+        ];
+        for _ in 0..500 {
+            let mut text = String::new();
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let len = (state % 24) as usize;
+            for _ in 0..len {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                text.push(alphabet[(state as usize) % alphabet.len()]);
+            }
+            let _ = resolve(&text);
+            let _ = resolve(&format!("~/{text}"));
+            let _ = resolve(&format!("~{text}"));
+            let invalid = format!("/{text}\0");
+            assert!(file_create(root_text, &invalid, None).is_err());
+            assert!(file_trash(root_text, &invalid).is_err());
+            let _ = dir_list(root_text);
+            let _ = file_read(&root.join("absent").to_string_lossy());
+            let _ = file_write(&root.join("target").to_string_lossy(), &text);
+        }
+        fs::remove_dir_all(&root).ok();
     }
 }

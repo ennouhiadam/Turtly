@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0
+
+- Add in-process autocomplete for keywords, built-in functions, value and path
+  methods, variables, parameters, and functions declared in the document.
+- Add hover documentation, call signature help, document symbols, indentation
+  folding, and document highlights.
+- Add live diagnostics from `turtly check`, using a temporary copy of the
+  current editor buffer, with quick fixes for `colour`/`color` and `=`/`==`.
+- Add go to definition, find references, and rename for document symbols.
+- Add `Turtly: Show Output` and the `turtly.diagnostics.enabled` setting.
+- Add dependency-free Node tests for the language helpers and include them in
+  the repository test suite.
+
 ## 0.1.4
 
 - Shorten the marketplace README and description so the listing explains what

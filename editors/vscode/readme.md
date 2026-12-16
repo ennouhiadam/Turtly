@@ -1,16 +1,24 @@
 # Turtly for VS Code and VSCodium
 
-Syntax highlighting, snippets, file icons, and Run/Check commands for the
-Turtly language.
+Language support for the Turtly language: syntax
+highlighting, snippets, file icons, completion, diagnostics, and navigation.
 
 ## Features
 
-- TextMate syntax highlighting for `.trtl` files.
-- A Turtly file icon and a matching `Turtly Icons` file icon theme.
-- Snippets for constants, functions, loops, dictionaries, paths, `match`, and
-  rounding.
-- `Turtly: Run Current File` and `Turtly: Check Current File`, which run the
-  real `turtly` executable in an integrated terminal.
+- TextMate syntax highlighting for `.trtl` files, plus a Turtly file icon and
+  the `Turtly Icons` file icon theme.
+- Snippets for constants, functions, loops, dictionaries, paths, `match`,
+  rounding, and file methods.
+- Autocomplete for keywords, built-in functions, methods, variables, and
+  functions declared in the current file. Type `.` for value and path methods.
+- Hover explanations for keywords, built-ins, methods, variables, and
+  functions, plus signature help while typing calls.
+- Live diagnostics from the real `turtly check` compiler, with quick fixes for
+  `colour`/`color` and a single `=` used as a comparison.
+- Go to definition, find references, rename, document highlights, outline
+  symbols, and indentation folding.
+- `Turtly: Run Current File`, `Turtly: Check Current File`, and
+  `Turtly: Show Output` commands.
 
 ## Install
 
@@ -19,7 +27,8 @@ Turtly language.
    `ennouhiadam.turtly`.
    Or install the VSIX from the
    [latest release](https://github.com/ennouhiadam/Turtly/releases/latest).
-3. Open a `.trtl` file and use the Run button or Command Palette.
+3. Open a `.trtl` file. Diagnostics and language features turn on
+   automatically; use the Run button or Command Palette to run the file.
 
 The extension finds Turtly on `PATH` and in common per-user install locations.
 If your binary is somewhere else, set `turtly.executablePath`.
@@ -27,7 +36,13 @@ If your binary is somewhere else, set `turtly.executablePath`.
 ## Settings
 
 - `turtly.executablePath`: path to the Turtly executable.
-- `turtly.showSuppressed`: pass `--show-suppressed` when running or checking.
+- `turtly.showSuppressed`: pass `--show-suppressed` when running a file.
+- `turtly.diagnostics.enabled`: run `turtly check` while editing and show
+  diagnostics (default on).
+
+Diagnostics check the current editor buffer, including unsaved changes, with
+a short debounce. They use the 26.51.1 compiler and cover lexer, parser, and
+compiler errors; runtime failures appear when you run the program.
 
 To use the turtle file icons, run **Preferences: File Icon Theme** and choose
 **Turtly Icons**. VS Code does not let an extension force a file icon theme.

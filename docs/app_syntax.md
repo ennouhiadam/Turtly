@@ -4,7 +4,10 @@ This document is the reference design for Turtly's app layer. It describes the
 declarative window and widget syntax, the reactivity model, accessibility and
 RTL rules, and the app-scoped save format. The syntax below is not accepted by
 the current compiler; it defines the shape of the app layer so that the
-compiler, host, and documentation can be built against one design.
+compiler, host, and documentation can be built against one design. For the
+shipped console language, use the [tutorial](../tutorial.md) and
+[specification](spec.md); the current scope is recorded in
+[limitations.md](limitations.md).
 
 The design has two parts:
 

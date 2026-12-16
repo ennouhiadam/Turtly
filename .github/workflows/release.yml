@@ -6,16 +6,70 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  verify:
+    name: Verify tag and source
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      extension: ${{ steps.meta.outputs.extension }}
+      commit: ${{ steps.meta.outputs.commit }}
+      toolchain: ${{ steps.meta.outputs.toolchain }}
+      epoch: ${{ steps.meta.outputs.epoch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check tag, commit, and versions
+        id: meta
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ "$version" = "$GITHUB_REF_NAME" ]; then
+            echo "Tag must start with v" >&2
+            exit 1
+          fi
+          commit=$(git rev-parse HEAD)
+          tag_commit=$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")
+          if [ "$commit" != "$tag_commit" ]; then
+            echo "Tag $GITHUB_REF_NAME points to $tag_commit but checkout is $commit" >&2
+            exit 1
+          fi
+          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$version" != "$cargo_version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $cargo_version" >&2
+            exit 1
+          fi
+          extension=$(python3 -c "import json; print(json.load(open('editors/vscode/package.json'))['version'])")
+          toolchain=$(rustc --version)
+          epoch=$(git log -1 --format=%ct "$tag_commit")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "extension=$extension" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+          echo "epoch=$epoch" >> "$GITHUB_OUTPUT"
+
   extension:
     name: Build the editor extension
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Confirm checked-out commit
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ needs.verify.outputs.commit }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -34,6 +88,7 @@ jobs:
 
   runtime:
     name: Build runtime (${{ matrix.name }})
+    needs: verify
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -62,19 +117,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Confirm checked-out commit
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ needs.verify.outputs.commit }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
+
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
-
-      - name: Check the tag version
-        shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          cargo_version="${cargo_version%.0}"
-          if [ "$version" != "$cargo_version" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match Cargo.toml version $cargo_version" >&2
-            exit 1
-          fi
 
       - name: Cache cargo build
         uses: actions/cache@v4
@@ -92,6 +142,14 @@ jobs:
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
         run: cargo build --release
+
+      - name: Verify reproducible Linux build
+        if: matrix.name == 'linux-x86_64'
+        shell: bash
+        run: |
+          rm -rf target-repro
+          CARGO_TARGET_DIR=target-repro cargo build --release
+          cmp target/release/turtly target-repro/release/turtly
 
       - name: Check Linux glibc requirements
         if: matrix.name == 'linux-x86_64'
@@ -118,10 +176,11 @@ jobs:
 
       - name: Stage the runtime asset
         shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
           mkdir -p artifacts
-          cp "${{ matrix.binary }}" "artifacts/Turtly-$version-${{ matrix.name }}${{ matrix.suffix }}"
+          cp "${{ matrix.binary }}" "artifacts/Turtly-$VERSION-${{ matrix.name }}${{ matrix.suffix }}"
 
       - name: Upload the runtime
         uses: actions/upload-artifact@v4
@@ -132,11 +191,17 @@ jobs:
 
   release:
     name: Publish the release
-    needs: [extension, runtime]
+    needs: [verify, extension, runtime]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Confirm checked-out commit
+        shell: bash
+        env:
+          EXPECTED_COMMIT: ${{ needs.verify.outputs.commit }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT"
 
       - name: Download artifacts
         uses: actions/download-artifact@v4
@@ -149,34 +214,66 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+            --jq '.[] | select(.tag_name != env.GITHUB_REF_NAME) | .tag_name' \
+            | head -n 1)
+          if [ -z "$previous" ]; then
+            echo "No previous release found to supply the universal installers" >&2
+            exit 1
+          fi
+          echo "Carrying the universal installers forward from $previous"
           for name in \
             Turtly-Installer-linux-x86_64.tar.gz \
             Turtly-Installer-windows-x86_64.exe \
             Turtly-Installer-macos-arm64.tar.gz \
             Turtly-Installer-macos-x86_64.tar.gz
           do
-            gh release download --pattern "$name" --dir artifacts --clobber || true
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" \
+              --pattern "$name" --dir artifacts --clobber
+            test -f "artifacts/$name"
           done
+
+      - name: Write the SBOM
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          EXTENSION: ${{ needs.verify.outputs.extension }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
+          TOOLCHAIN: ${{ needs.verify.outputs.toolchain }}
+          SOURCE_DATE_EPOCH: ${{ needs.verify.outputs.epoch }}
+        run: |
+          python3 tools/sbom.py \
+            --version "$VERSION" \
+            --extension "$EXTENSION" \
+            --commit "$COMMIT" \
+            --toolchain "$TOOLCHAIN" \
+            --out "artifacts/turtly-$VERSION.sbom.cdx.json"
 
       - name: Write the release manifest
         shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          EXTENSION: ${{ needs.verify.outputs.extension }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
           vsix=$(basename artifacts/turtly-*.vsix)
-          extension="${vsix#turtly-}"
-          extension="${extension%.vsix}"
+          if [ "$vsix" != "turtly-$EXTENSION.vsix" ]; then
+            echo "Expected turtly-$EXTENSION.vsix but found $vsix" >&2
+            exit 1
+          fi
           hash() {
             sha256sum "artifacts/$1" | cut -d' ' -f1
           }
           {
-            echo "version=$version"
-            echo "extension=$extension"
+            echo "version=$VERSION"
+            echo "extension=$EXTENSION"
+            echo "commit=$COMMIT"
             echo "release=https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
             for pair in \
-              "linux-x86_64:Turtly-$version-linux-x86_64" \
-              "windows-x86_64:Turtly-$version-windows-x86_64.exe" \
-              "macos-arm64:Turtly-$version-macos-arm64" \
-              "macos-x86_64:Turtly-$version-macos-x86_64"
+              "linux-x86_64:Turtly-$VERSION-linux-x86_64" \
+              "windows-x86_64:Turtly-$VERSION-windows-x86_64.exe" \
+              "macos-arm64:Turtly-$VERSION-macos-arm64" \
+              "macos-x86_64:Turtly-$VERSION-macos-x86_64"
             do
               key="${pair%%:*}"
               file="${pair#*:}"
@@ -197,21 +294,50 @@ jobs:
             esac
           done < turtly-manifest.txt
           grep -q '^version=' turtly-manifest.txt
+          grep -q '^extension=' turtly-manifest.txt
+          grep -q '^commit=' turtly-manifest.txt
           grep -q '^vsix.sha256=' turtly-manifest.txt
+          test -f "turtly-${{ needs.verify.outputs.version }}.sbom.cdx.json"
 
       - name: Write checksums
         shell: bash
         run: |
           cd artifacts
-          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS
+          find . -maxdepth 1 -type f ! -name SHA256SUMS ! -name 'SHA256SUMS.*' -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign checksums
+        shell: bash
+        run: |
+          cd artifacts
+          cosign sign-blob --yes --output-signature SHA256SUMS.sig --output-certificate SHA256SUMS.pem SHA256SUMS
+
+      - name: Verify signed checksums
+        shell: bash
+        run: |
+          cd artifacts
+          sha256sum -c SHA256SUMS
+          cosign verify-blob \
+            --certificate SHA256SUMS.pem \
+            --signature SHA256SUMS.sig \
+            --certificate-identity-regexp "^https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/v" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            SHA256SUMS
 
       - name: Write release notes
         shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          EXTENSION: ${{ needs.verify.outputs.extension }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          vsix=$(basename artifacts/turtly-*.vsix)
           cat > release-notes.md <<EOF
-          Turtly $version is available.
+          Turtly $VERSION is available.
+
+          Built from source commit \`$COMMIT\` on tag \`$GITHUB_REF_NAME\`.
+          Editor extension version: \`$EXTENSION\`.
 
           **Install**
 
@@ -224,7 +350,7 @@ jobs:
           - **Windows x86_64**: run \`Turtly-Installer-windows-x86_64.exe\`.
           - **macOS Apple Silicon**: extract \`Turtly-Installer-macos-arm64.tar.gz\`, then run \`./Turtly-Installer-macos-arm64\`.
           - **macOS Intel**: extract \`Turtly-Installer-macos-x86_64.tar.gz\`, then run \`./Turtly-Installer-macos-x86_64\`.
-          - **Editor extension only**: download \`$vsix\`.
+          - **Editor extension only**: download \`turtly-$EXTENSION.vsix\`.
 
           The Linux installer needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
           Linux Mint 21, and later releases). On Windows, the installer asks before
@@ -235,9 +361,23 @@ jobs:
           installer also offers **Repair/Update**, **Uninstall**, and **Cancel** when
           Turtly is already installed.
 
-          The complete change record is in \`changelog.md\`.
+          **Verify the download**
+
+          - \`SHA256SUMS\` lists the SHA-256 hash of every file except the signature files.
+          - \`SHA256SUMS.sig\` and \`SHA256SUMS.pem\` are a keyless Sigstore signature of \`SHA256SUMS\` made by this release workflow.
+          - \`turtly-$VERSION.sbom.cdx.json\` is the CycloneDX SBOM for this release.
+          - \`turtly-manifest.txt\` records the version, extension version, source commit, filenames, and hashes used by the installer and updater.
+
+          \`\`\`sh
+          sha256sum -c SHA256SUMS
+          cosign verify-blob --certificate SHA256SUMS.pem --signature SHA256SUMS.sig --certificate-identity-regexp '^https://github.com/ennouhiadam/Turtly/.github/workflows/release.yml@refs/tags/v' --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+          \`\`\`
+
+          The complete change record is in \`changelog.md\`. Limitations and tested
+          claims are in \`docs/limitations.md\`.
 
           - Documentation: https://github.com/$GITHUB_REPOSITORY
+          - Known limitations: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/limitations.md
           EOF
 
       - name: List release files

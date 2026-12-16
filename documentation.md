@@ -1,10 +1,12 @@
 # Turtly documentation
 
-This guide covers the command line, project files, desktop integration, the
-Rust API, packaging, testing, and the repository layout. To install Turtly,
-follow the Install section of [readme.md](readme.md#install). The language
-itself is specified in [docs/spec.md](docs/spec.md), and the tutorial starts in
-[tutorial.md](tutorial.md).
+This page is the reference for the command line, projects, editor support,
+exports, updates, and the Rust API. It does not teach the language.
+
+- New to Turtly? Start with the [tutorial](tutorial.md).
+- Need exact language behaviour? Read the
+  [language specification](docs/spec.md).
+- Installing for the first time? Use the [latest release](https://github.com/ennouhiadam/Turtly/releases/latest).
 
 ## Command line
 
@@ -23,27 +25,26 @@ turtly --help
 turtly --version
 ```
 
-Running `turtly <file.trtl>` without a command is the same as `turtly run
-<file.trtl>`. When the binary contains an embedded app and is started without
-arguments, it runs that app. Running the binary with arguments still uses the
-normal command line.
+`turtly <file.trtl>` without a command is the same as `turtly run <file.trtl>`.
+When a binary contains an embedded app and is started without arguments, it
+runs that app. Passing arguments still uses the normal command line.
 
-`--show-suppressed` prints errors caught by `suppress` blocks to stderr. The
-environment variable `TURTLY_SHOW_SUPPRESSED=1` has the same effect.
+`--show-suppressed` prints errors caught by `suppress` blocks to stderr.
+`TURTLY_SHOW_SUPPRESSED=1` has the same effect.
 
 Exit codes are `0` for success, `1` for a Turtly compile or runtime error, and
 `2` for a command-line usage error.
 
-`turtly --update` reads `turtly-manifest.txt` from the latest GitHub release.
-The manifest records the newest Turtly version, the editor extension version,
-each platform's asset filename, and the SHA-256 checksum of every download.
-Turtly compares the manifest version with the running executable, downloads the
-asset for the current platform, verifies its checksum, and replaces only the
-installed executable. An up-to-date install, a missing asset, a download error,
-or a checksum mismatch leaves the installed executable untouched. The `update`
-spelling is an alias for `--update`.
+`turtly check` reports lexer, parser, and compile errors without running the
+program. It cannot report runtime errors or suppressed errors.
 
-## Project files
+`turtly --update` reads the release manifest, compares its version with the
+running executable, downloads the asset for the current platform, verifies its
+SHA-256 value, and replaces only the installed executable. An up-to-date
+install, missing asset, download error, or checksum mismatch leaves the
+installed executable untouched. `turtly update` is an alias.
+
+## Projects
 
 `turtly new my_app` creates:
 
@@ -81,133 +82,111 @@ The TOML reader accepts one `key = value` pair per line. Text values use single
 or double quotes. The permissions value is a bracketed list of quoted names.
 Unknown keys are ignored.
 
-## Language in one page
-
-```turtly
-let name = "Turtly";
-let count = 3;
-let ready = true;
-let nothing = null;
-
-func double(n):
-    return n * 2;
-
-if ready and count > 0:
-    output.nl(name + " is ready: " + double(count));
-else:
-    output.nl("Not ready");
-
-dict items = ["apple", 2, null];
-for item in items:
-    output(item, " ");
-output.nl();
-
-let index = 0;
-while index < 3:
-    let index += 1;
-    if index == 2:
-        continue;
-    output(index);
-output.nl();
-
-output.nl(round(52.1396[near:2]));
-output.nl(round(-52.1396[cut:2]));
-```
-
-Use `pass` for an empty block. `break` leaves a loop. `continue` starts the next
-iteration. `stop` ends the whole program immediately.
-
-Whole numbers are `int` and decimal numbers are `float`. `/` always gives a
-decimal number, `~/` is whole division, and `**` keeps a whole result when both
-sides are whole and the exponent is not negative. Dictionaries use plain names:
-after `dict fruits = ["apple"];`, write `fruits`, `fruits[1]`, and
-`fruits.add("pear")`. Positions start at 1, and negative positions count from
-the end. Keyed dictionaries use `["name": value]` literals and
-`fruits["name"]` lookups. `const name = value;` makes a read-only binding, and
-a constant dictionary is deeply read-only. Text methods return new text, for
-example `"hello".up()` and `"banana".count("an")`.
-
-The built-ins are `output`, `output.nl`, `input`, `len`, `str`, `int`, `float`,
-`flt`, `bool`, `boolean`, `abs`, `floor`, `ceil`, `sqrt`, `min`, `max`,
-`range`, `round`, `sleep`, and `random`. Built-in names cannot be used for user
-functions.
-
-`round(value)` rounds to the nearest whole number. `round(value[near:n])`
-rounds to the nearest `n` decimal places. `round(value[cut:n])` drops digits
-after the `n`th decimal place, toward zero, and keeps the shortest correct
-decimal form. The precision must be a whole number from 0 to 1000.
-
-## Desktop integration on Linux
-
-Turtly programs use the `application/x-turtly` MIME type, the `*.trtl` file
-pattern, and the Turtly logo. Install the association and icons for the current
-user with:
-
-```sh
-turtly install
-```
-
-The command:
-
-- writes `turtly.desktop` to `$XDG_DATA_HOME/applications` (by default
-  `~/.local/share/applications`);
-- writes `turtly.xml` to `$XDG_DATA_HOME/mime/packages`;
-- installs the app icon and file icon at 16, 24, 32, 48, 64, 128, and 256
-  pixels under `$XDG_DATA_HOME/icons/hicolor`;
-- writes `launch.sh` to `$XDG_DATA_HOME/turtly` and points the desktop entry at
-  it, so a double-clicked program keeps its terminal open after output and
-  errors;
-- refreshes the MIME, desktop, and icon caches with `update-mime-database`,
-  `update-desktop-database`, and `gtk-update-icon-cache` when those tools are
-  available;
-- makes Turtly the default handler with `xdg-mime default turtly.desktop application/x-turtly`.
-
-The desktop entry uses the absolute path of the running `turtly` binary and
-opens a terminal, because the runtime is a console program. Run `turtly install`
-again after moving the binary. Exported apps also include desktop entries, MIME
-XML, and install helpers in their packages.
-
 ## Editor support
 
-The VS Code and VSCodium extension lives in [editors/vscode](editors/vscode). It
-provides TextMate syntax highlighting, snippets, a Turtly file icon theme, and
-Run and Check commands that call the real `turtly` binary in the integrated
-terminal. The extension checks `PATH` and common per-user install locations; set
-`turtly.executablePath` when the binary lives somewhere else.
+The VS Code and VSCodium extension lives in
+[editors/vscode](editors/vscode). Version 0.2.0 provides:
 
-The [latest Turtly
-installer](https://github.com/ennouhiadam/Turtly/releases/latest) downloads the
-release VSIX, verifies its SHA-256 value, and installs it with `codium` or
-`code` when either command is available. If neither is found, it saves the VSIX
-in your Downloads folder so you can install it later.
+- TextMate syntax highlighting, snippets, and a Turtly file icon theme;
+- completion for keywords, built-ins, methods, functions, parameters, and local
+  variables, filtered by the current scope;
+- hover help, signature help, go-to-definition, find references, rename,
+  document symbols, folding, and scope-aware highlighting;
+- compile-time diagnostics from `turtly check` on a temporary copy of the
+  buffer, debounced by 300 ms;
+- quick fixes for `colour` to `color` and a single comparison `=` to `==`;
+- **Turtly: Run File**, **Turtly: Check File**, and **Turtly: Show Output**
+  commands.
 
-To install the extension by hand, build the package with the Python standard
-library and pass it to the editor:
+Diagnostics cover lexer, parser, and compile errors. Runtime errors appear in
+the terminal when the program runs, not inline in the editor. The extension
+checks `PATH` and common per-user install locations; set
+`turtly.executablePath` when the binary lives somewhere else. Set
+`turtly.diagnostics.enabled` to `false` to turn diagnostics off.
+
+Install the extension from [Open VSX](https://open-vsx.org/extension/ennouhiadam/turtly),
+from the VSIX attached to a release, or by building it:
 
 ```sh
 cd editors/vscode
 python3 build_vsix.py
-code --install-extension dist/turtly-0.1.4.vsix
+code --install-extension dist/turtly-0.2.0.vsix
 ```
 
-For VSCodium, use `codium --install-extension dist/turtly-0.1.4.vsix`. When
-VSCodium is installed from Flatpak, use:
+For VSCodium, replace `code` with `codium`. When VSCodium is installed from
+Flatpak:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.1.4.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.2.0.vsix
 ```
 
-VSCodium searches [Open VSX](https://open-vsx.org), not the Visual Studio
-Marketplace. The extension is published there as
-[`ennouhiadam.turtly`](https://open-vsx.org/extension/ennouhiadam/turtly), so
-VSCodium users can search for Turtly in the Extensions view. The installer also
-works without a registry listing by installing the release VSIX. Publishing an
-update requires the VSIX built by `editors/vscode/build_vsix.py`; see
-[editors/vscode/development.md](editors/vscode/development.md) for the
-commands. The `ennouhiadam` namespace is verified, so the listing does not show
-Open VSX's unverified-publisher warning. The extension README documents the file icon
-theme. `tests/vscode.rs` runs the grammar test over every example and builds a
-VSIX when Python is available.
+VSCodium searches Open VSX, not the Visual Studio Marketplace. Build and publish
+instructions are in
+[editors/vscode/development.md](editors/vscode/development.md).
+
+## Exporting
+
+`turtly export` compiles the source to check it, reads the nearby
+`turtly.toml`, and embeds the source, manifest data, and permissions in a copy
+of the runtime binary. On Linux and Windows the payload is appended and ends
+with a checked trailer holding its length and CRC32, then a reserved word and
+the marker `TURTLYEMBED0001`. On macOS the payload lives in a read-only
+`__TURTLY` Mach-O segment so the finished executable can be signed as a whole.
+
+| Format | Result |
+| --- | --- |
+| `app` | One executable file containing the program and runtime |
+| `zip` | Runnable binary, README, desktop/MIME files, install helpers, icons |
+| `tar.gz` | Linux binary, desktop entry, MIME XML, README, install script, icons |
+| `AppImage` | AppDir built with `mksquashfs` and a pinned x86_64 runtime |
+| `deb` | Debian package with binary, metadata, icons, and maintainer scripts |
+| `rpm` | RPM built through `nfpm` from a generated configuration |
+| `aur` | Source and binary PKGBUILD folders ready for review |
+
+`--out` defaults to the sanitised app id. The MIME type is
+`application/x-turtly`, the glob is `*.trtl`, and the MIME icon name is
+`application-x-turtly`. The app icon uses the sanitised app id.
+
+On macOS, `turtly export` removes any existing signature, inserts the payload
+before `__LINKEDIT`, updates the affected load-command offsets, and signs the
+finished file with `codesign --force --sign -`. Pass
+`--sign "Developer ID Application: ..."` with `--format app` to use a real
+identity. `--sign` is valid only for app exports on macOS. An unsigned or
+ad-hoc app downloaded from the internet must be allowed in System Settings,
+Privacy & Security.
+
+`turtly info <file>` prints the embedded app name, id, version, entry, and
+granted permissions. It also reports the instruction count for a plain `.trtl`
+source file.
+
+Permissions are enforced at run time by `PermissionHost`. Without `input`
+permission, `input()` returns a friendly error. Without `console`, writing to
+stdout or stderr is denied. Export always grants console because the runtime is
+a console program; `--no-input` is the available restriction. File access is
+opt-in with `filesystem` and is not a sandbox. See
+[docs/safety.md](docs/safety.md).
+
+`turtly install` registers the Linux desktop entry, MIME type, icons, and a
+terminal launcher for the current user. Run it again after moving the binary.
+Exported Linux packages include their own desktop files and install helpers.
+
+## Updates and release integrity
+
+The updater reads `turtly-manifest.txt` from the latest GitHub release. The
+manifest records the version, editor extension version, source commit, release
+page, each platform's filename, and the SHA-256 checksum of every download.
+
+Release assets include runtime builds for Linux x86_64, Windows x86_64, macOS
+arm64, and macOS x86_64, plus the editor VSIX, the universal installer assets,
+the manifest, a CycloneDX SBOM, `SHA256SUMS`, and a keyless Sigstore signature
+of the checksums. The release workflow verifies that the tag matches the built
+commit and the version in `Cargo.toml`.
+
+The full release policy, verification commands, reproducible-build steps, and
+the historical `v26.51` provenance note are in
+[docs/releases.md](docs/releases.md). Version support and deprecation rules are
+in [docs/versioning.md](docs/versioning.md). Known limits are in
+[docs/limitations.md](docs/limitations.md).
 
 ## Rust API
 
@@ -261,98 +240,6 @@ pub trait Host {
 The VM never performs I/O directly. A GUI, a test harness, or a game loop can
 provide its own host without changing the language core.
 
-## Packaging
-
-`turtly export` compiles the source to check it, reads the nearby
-`turtly.toml`, and embeds the source, manifest data, and permissions in a copy of
-the runtime binary. On Linux and Windows the payload is appended and ends with a
-checked trailer holding its length and CRC32, then a reserved word and the
-marker `TURTLYEMBED0001`. On macOS the payload lives in a read-only `__TURTLY`
-Mach-O segment so the finished executable can be signed as a whole.
-
-Formats:
-
-- `app` copies the current runtime and embeds the payload. The result is one
-  executable file. `--out` defaults to the sanitised app id.
-- `zip` contains the runnable binary, `README.txt`, desktop and MIME files,
-  Linux and Windows install helpers, the app icon, the turtle document icon, and
-  a Windows icon file.
-- `tar.gz` contains the Linux binary, desktop entry, MIME XML, README, install
-  script, app icon, turtle document icon, and Windows icon. It is written with
-  the repository's own stored-block gzip writer, so no external archiver is
-  needed.
-- `AppImage` builds an AppDir, runs `mksquashfs`, and prepends the pinned x86_64
-  AppImage runtime stored in `packaging/appimage/runtime-x86_64`.
-- `deb` writes a `debian-binary`, `control.tar`, and `data.tar` ar archive with
-  the app binary, desktop entry, MIME XML, README, icons, and maintainer scripts
-  that refresh MIME and desktop databases when available.
-- `rpm` prepares the same file set and calls `nfpm` with a generated `nfpm.yaml`
-  configuration. Install `nfpm` or set `TURTLY_NFPM`.
-- `aur` writes two folders: `<id>` with a source PKGBUILD and `<id>-bin` with a
-  prebuilt-binary PKGBUILD. Each folder has `.SRCINFO`, an install script, the
-  desktop entry, MIME XML, both icons, and the source or binary it packages. Add
-  release download URLs before uploading a recipe to AUR.
-
-The MIME type is `application/x-turtly`, the glob is `*.trtl`, and the MIME icon
-name is `application-x-turtly`. The app icon uses the sanitised app id. The
-Windows registry helper points `.trtl` files at the installed app and uses the
-turtle `.ico` file for the file type.
-
-On macOS, `turtly export` removes any existing signature from the runtime,
-inserts the payload in a `__TURTLY,__payload` segment before `__LINKEDIT`,
-updates the affected load-command offsets, and then signs the finished file with
-`codesign --force --sign -`. Signing happens last, so the signature covers the
-payload and the whole Mach-O image. Pass `--sign "Developer ID Application:
-..."` with `--format app` to use a real identity. `--sign` is valid only for app
-exports on macOS. An unsigned or ad-hoc app downloaded from the internet must be
-allowed in System Settings, Privacy & Security.
-
-`turtly info <file>` prints the embedded app name, id, version, entry, and
-granted permissions. It also reports the instruction count for a plain `.trtl`
-source file.
-
-Permissions are enforced at run time by `PermissionHost`. Without `input`
-permission, `input()` returns a friendly error. Without `console`, writing to
-stdout or stderr is denied. Export always grants console because the runtime is
-a console program; `--no-input` is the available restriction.
-
-## Desktop installer
-
-The desktop installer is a separate Rust project outside this repository. It is
-not part of the MIT-licensed Turtly source, no license is granted for it, and
-Turtly's CI does not build it. The GUI uses `eframe` and `egui`; Turtly itself
-still has no third-party dependencies.
-
-One universal installer works with every Turtly release. It does not embed a
-runtime or a fixed version. On launch it reads `turtly-manifest.txt` from the
-latest GitHub release, downloads the runtime and editor VSIX for the current
-platform, verifies each SHA-256 value, and installs them for the current user.
-It installs the latest release rather than a version chosen at build time.
-
-The installer writes `turtly` to `~/.local/bin` on Linux and macOS, or to
-`%LOCALAPPDATA%\Turtly\bin` on Windows. It runs `codium` or `code` with
-`--install-extension` when available and otherwise saves the VSIX in your
-Downloads folder. On Linux it runs the same desktop, MIME, and icon
-registration as `turtly install`. On Windows it asks before appending the
-install folder to `HKCU\Environment\Path` and does not touch the system `PATH`.
-Rust is optional: the installer can download the official rustup installer,
-verify its SHA-256 checksum, and run a minimal stable-profile install.
-
-When Turtly is already installed, the installer shows the installed version and
-offers **Repair/Update**, **Uninstall**, and **Cancel**. **Repair/Update**
-restores the runtime, extension, desktop integration, and selected options.
-**Uninstall** removes the executable, Turtly user data, and Linux desktop
-integration, and leaves the editor extension installed because the editor owns
-that package.
-
-`--silent` performs the same install or update without the window.
-`--silent --uninstall`, `--rust`, `--no-extension`, and `--help` are the other
-command-line options. The installer never requests administrator rights. The
-universal assets use stable names, so
-`releases/latest/download/Turtly-Installer-linux-x86_64.tar.gz` and the matching
-Windows and macOS names keep working across releases. The Linux build needs
-glibc 2.35 or newer.
-
 ## Repository layout
 
 ```text
@@ -377,7 +264,8 @@ tests/
   examples.rs     runs every example
   docs.rs         extracts and runs every turtly block in the docs
   packaging.rs    app, archive, installer, and recipe tests
-  vscode.rs       grammar and VSIX tests
+  robustness.rs   deterministic malformed-input tests
+  vscode.rs       grammar, helper, syntax, and VSIX tests
   repository_hygiene.rs  comment scan and full-history privacy scan
 examples/         runnable example programs
 bench/            benchmark programs, harness, method, and results
@@ -387,8 +275,9 @@ packaging/        pinned AppImage runtime and its license
 docs/             specification, safety, icons, and app-layer design
 roadmap.md        ordered plan from 26.51 to 1.0
 changelog.md      release change record
-.githooks/        pre-commit and pre-push hygiene checks
-.github/          CI and release workflows
+fuzz/             cargo-fuzz targets for lexer, parser, compiler, VM, and packaging
+tools/            release tooling such as the SBOM generator
+.github/          CI, fuzzing, and release workflows
 ```
 
 The desktop installer is distributed separately and is not source code in
@@ -400,17 +289,19 @@ this repository.
 cargo test
 cargo test --test language
 cargo test --test packaging
-cargo test --test repository_hygiene
 cargo test --test docs
+cargo test --test repository_hygiene
+node editors/vscode/test/language_test.js
 ```
 
-The packaging tests export a real app and inspect the bytes. They run on every
+The packaging tests export real apps and inspect the bytes. They run on every
 supported operating system where the format is meaningful. AppImage and RPM
 tests skip when `mksquashfs` or `nfpm` is missing. The update tests cover
-manifest parsing, version comparison, and SHA-256 verification. The repository
-hygiene test scans every tracked file type for comments and scans the complete
-git history for secrets, private keys, personal paths, and unapproved email
-addresses.
+manifest parsing, version comparison, and SHA-256 verification. The robustness
+tests feed deterministic malformed input to the lexer, parser, compiler, VM,
+filesystem helpers, and Mach-O reader. The repository hygiene test scans every
+tracked file type for comments and scans the complete Git history for secrets,
+private keys, personal paths, and unapproved email addresses.
 
 Run the full check before committing:
 
@@ -420,13 +311,16 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete contributor workflow
+and [docs/releases.md](docs/releases.md) for release steps.
+
 ## Troubleshooting
 
 If an exported app says it was not given permission to read input, re-export
 without `--no-input`.
 
-If an AppImage fails to build, install `mksquashfs` from squashfs-tools. The
-runtime itself is already stored in the repository.
+If an AppImage fails to build, install `mksquashfs` from `squashfs-tools`. The
+runtime itself is stored in the repository.
 
 If RPM export cannot find `nfpm`, install it from
 `https://nfpm.goreleaser.com` or set `TURTLY_NFPM` to its full path.
@@ -442,3 +336,20 @@ the desktop and MIME databases when those tools exist.
 If a macOS app is blocked after download, open System Settings, Privacy &
 Security, and allow the app. Current macOS builds are ad-hoc signed unless a
 developer supplies their own signing identity with the `--sign` option.
+
+## Documentation index
+
+- [readme.md](readme.md) — project overview and install link.
+- [tutorial.md](tutorial.md) — guided beginner course.
+- [docs/spec.md](docs/spec.md) — exact language reference.
+- [docs/limitations.md](docs/limitations.md) — scope and honest claims.
+- [docs/safety.md](docs/safety.md) — permissions and host boundary.
+- [docs/versioning.md](docs/versioning.md) — support and deprecation policy.
+- [docs/releases.md](docs/releases.md) — release integrity and checklists.
+- [docs/app_syntax.md](docs/app_syntax.md) — future window/widget design.
+- [docs/icons.md](docs/icons.md) — icon assets and naming.
+- [roadmap.md](roadmap.md) — ordered plan from 26.51 to 1.0.
+- [changelog.md](changelog.md) — release change record.
+- [CONTRIBUTING.md](CONTRIBUTING.md) — development and review workflow.
+- [SECURITY.md](SECURITY.md) — private vulnerability reporting.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community expectations.

@@ -415,7 +415,12 @@ impl Compiler {
                         AssignOp::FloorDiv => Op::FloorDiv,
                         AssignOp::Mod => Op::Mod,
                         AssignOp::Pow => Op::Pow,
-                        AssignOp::Plain => unreachable!(),
+                        AssignOp::Plain => {
+                            return Err(self.err(
+                                stmt.line,
+                                "The compiler hit an internal problem with an assignment.",
+                            ))
+                        }
                     };
                     self.emit(bin, stmt.line);
                 }
@@ -503,7 +508,12 @@ impl Compiler {
                 });
                 self.compile_block(body, protected)?;
                 self.emit_jump(Op::Jump(loop_start), stmt.line);
-                let ctx = self.loops.pop().expect("loop context");
+                let Some(ctx) = self.loops.pop() else {
+                    return Err(self.err(
+                        stmt.line,
+                        "The compiler hit an internal problem with a loop.",
+                    ));
+                };
                 for branch in ctx.breaks {
                     self.patch_to(branch, self.code.len() as u32);
                 }
@@ -582,7 +592,12 @@ impl Compiler {
                 self.emit_jump(Op::Jump(loop_start), stmt.line);
                 let exit = self.code.len() as u32;
                 self.patch_iter_next(iter_next, exit);
-                let ctx = self.loops.pop().expect("loop context");
+                let Some(ctx) = self.loops.pop() else {
+                    return Err(self.err(
+                        stmt.line,
+                        "The compiler hit an internal problem with a loop.",
+                    ));
+                };
                 for branch in ctx.breaks {
                     self.patch_to(branch, exit);
                 }
@@ -1087,7 +1102,12 @@ impl Compiler {
                             BinaryOp::Ge => Op::Ge,
                             BinaryOp::In => Op::In,
                             BinaryOp::NotIn => Op::NotIn,
-                            BinaryOp::And | BinaryOp::Or => unreachable!(),
+                            BinaryOp::And | BinaryOp::Or => {
+                                return Err(self.err(
+                                    expr.line,
+                                    "The compiler hit an internal problem with an operator.",
+                                ))
+                            }
                         },
                         expr.line,
                     );

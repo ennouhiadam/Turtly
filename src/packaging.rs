@@ -365,9 +365,10 @@ fn get_u32(bytes: &[u8], pos: &mut usize, what: &str) -> Result<u32, String> {
         .get(*pos..end)
         .ok_or_else(|| format!("The embedded app is missing its {what}."))?;
     *pos = end;
-    Ok(u32::from_le_bytes(
-        slice.try_into().expect("four bytes were just checked"),
-    ))
+    let array: [u8; 4] = slice
+        .try_into()
+        .map_err(|_| format!("The embedded app has a bad {what}."))?;
+    Ok(u32::from_le_bytes(array))
 }
 
 fn get_text(bytes: &[u8], pos: &mut usize, what: &str) -> Result<String, String> {
@@ -461,9 +462,10 @@ fn macho_u32(data: &[u8], at: usize) -> Result<u32, String> {
     let slice = data
         .get(at..end)
         .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
-    Ok(u32::from_le_bytes(
-        slice.try_into().expect("four bytes were just checked"),
-    ))
+    let array: [u8; 4] = slice
+        .try_into()
+        .map_err(|_| "The macOS runtime is malformed.".to_string())?;
+    Ok(u32::from_le_bytes(array))
 }
 
 fn macho_u64(data: &[u8], at: usize) -> Result<u64, String> {
@@ -473,9 +475,10 @@ fn macho_u64(data: &[u8], at: usize) -> Result<u64, String> {
     let slice = data
         .get(at..end)
         .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
-    Ok(u64::from_le_bytes(
-        slice.try_into().expect("eight bytes were just checked"),
-    ))
+    let array: [u8; 8] = slice
+        .try_into()
+        .map_err(|_| "The macOS runtime is malformed.".to_string())?;
+    Ok(u64::from_le_bytes(array))
 }
 
 fn macho_put_u32(data: &mut [u8], at: usize, value: u32) -> Result<(), String> {
@@ -969,10 +972,10 @@ fn read_macho_payload(file: &mut File, size: u64) -> Result<Option<Vec<u8>>, Str
     let mut header = [0u8; 32];
     file.read_exact(&mut header)
         .map_err(|e| format!("I couldn't read the app header: {e}"))?;
-    if u32::from_le_bytes(header[0..4].try_into().expect("four bytes")) != MACHO_MAGIC_64 {
+    if macho_u32(&header, 0)? != MACHO_MAGIC_64 {
         return Ok(None);
     }
-    let sizeofcmds = u32::from_le_bytes(header[20..24].try_into().expect("four bytes"));
+    let sizeofcmds = macho_u32(&header, 20)?;
     let commands_len = 32usize
         .checked_add(sizeofcmds as usize)
         .ok_or_else(|| "The macOS runtime is malformed.".to_string())?;
@@ -2625,5 +2628,44 @@ mod macho_tests {
         let read = read_embedded_payload(&path).unwrap();
         fs::remove_file(&path).ok();
         assert_eq!(read.as_deref(), Some(payload.as_slice()));
+    }
+
+    #[test]
+    fn malformed_macho_data_never_panics() {
+        let mut state = 0xd1b5_4a32_d192_ed03u64;
+        let sample = sample_macho();
+        for round in 0..1000usize {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let mut data = if round % 3 == 0 {
+                let len = (state % 4000) as usize;
+                let mut bytes = vec![0u8; len];
+                for byte in &mut bytes {
+                    state ^= state << 13;
+                    state ^= state >> 7;
+                    state ^= state << 17;
+                    *byte = (state >> 24) as u8;
+                }
+                bytes
+            } else {
+                sample.clone()
+            };
+            for _ in 0..((state % 8) + 1) {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                if !data.is_empty() {
+                    let at = (state as usize) % data.len();
+                    data[at] = (state >> 32) as u8;
+                }
+            }
+            let parsed = parse_macho(&data);
+            let _ = macho_payload_range(&data);
+            let _ = macho_page_size(&data);
+            if let Ok(macho) = parsed {
+                let _ = (macho.ncmds, macho.sizeofcmds, macho.payload);
+            }
+        }
     }
 }

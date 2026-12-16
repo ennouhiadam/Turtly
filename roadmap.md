@@ -49,23 +49,26 @@ mean “a general-purpose replacement for Python or JavaScript.”
 
 **Goal:** make the current release safe to recommend. No new language features.
 
-- [ ] Fix the self-referential dictionary crash:
+Completed in 26.51.1. The deterministic robustness suite runs on every CI build;
+the scheduled fuzz workflow runs the libFuzzer targets on its weekly cadence.
+
+- [x] Fix the self-referential dictionary crash:
       `dict d = []; d.add(d); output.nl(d);` must produce a friendly error, not a
       Rust stack overflow. Add cycle-safe display/equality or a depth guard.
-- [ ] Add a Turtly call stack to runtime errors: function names and call sites,
+- [x] Add a Turtly call stack to runtime errors: function names and call sites,
       not just the failing line.
-- [ ] Add fuzz targets for the lexer, parser, compiler, VM, filesystem paths, and
+- [x] Add fuzz targets for the lexer, parser, compiler, VM, filesystem paths, and
       Mach-O reader. Run them in CI on a schedule.
-- [ ] Audit every panic path. Internal failures must become friendly errors; no
+- [x] Audit every panic path. Internal failures must become friendly errors; no
       Rust backtraces in normal use.
-- [ ] Write `docs/limitations.md` and make every public claim link to tested
+- [x] Write `docs/limitations.md` and make every public claim link to tested
       behaviour.
-- [ ] Fix release provenance: the tag must match the source used for every
+- [x] Fix release provenance: the tag must match the source used for every
       published asset. Document or eliminate the current `v26.51` mismatch.
-- [ ] Sign release checksums, publish an SBOM, and document reproducible builds.
-- [ ] Add a versioning, support, and deprecation policy.
-- [ ] Keep installer releases under the separate installer project and its own checklist.
-- [ ] Add `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, and issue/PR
+- [x] Sign release checksums, publish an SBOM, and document reproducible builds.
+- [x] Add a versioning, support, and deprecation policy.
+- [x] Keep installer releases under the separate installer project and its own checklist.
+- [x] Add `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, and issue/PR
       templates.
 
 **Done when:** no known reproducible crash remains, fuzzing is green, the tag

@@ -1,8 +1,8 @@
 {
   "name": "turtly",
   "displayName": "Turtly",
-  "description": "Turtly language support for VS Code and VSCodium.",
-  "version": "0.1.4",
+  "description": "Turtly language support for VS Code and VSCodium: highlighting, completion, diagnostics, and navigation.",
+  "version": "0.2.0",
   "publisher": "ennouhiadam",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -21,7 +21,8 @@
   "activationEvents": [
     "onLanguage:turtly",
     "onCommand:turtly.runFile",
-    "onCommand:turtly.checkFile"
+    "onCommand:turtly.checkFile",
+    "onCommand:turtly.showOutput"
   ],
   "contributes": {
     "languages": [
@@ -73,6 +74,12 @@
         "title": "Turtly: Check Current File",
         "category": "Turtly",
         "icon": "$(check)"
+      },
+      {
+        "command": "turtly.showOutput",
+        "title": "Turtly: Show Output",
+        "category": "Turtly",
+        "icon": "$(output)"
       }
     ],
     "menus": {
@@ -125,6 +132,11 @@
           "type": "boolean",
           "default": false,
           "description": "Pass --show-suppressed when running or checking a file."
+        },
+        "turtly.diagnostics.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run `turtly check` while editing and show language errors as diagnostics."
         }
       }
     }
