@@ -57,6 +57,12 @@ For a release `v<version>` with extension `<extension>`:
 - `SHA256SUMS.sig` and `SHA256SUMS.pem` (keyless Sigstore signature of
   `SHA256SUMS`)
 
+The runtime binaries and VSIX are built from the tagged commit. The four
+installer assets are universal builds from the separate installer project, which
+this repository does not build. The release workflow downloads them from the
+newest earlier release, fails if any of the four is missing, and records their
+hashes. Their build provenance is the installer project's, not this tag.
+
 `SHA256SUMS` covers every other file in the release except the signature and
 certificate files, which sign `SHA256SUMS` itself. The updater checks the
 manifest's platform entry and SHA-256 before replacing the runtime executable.

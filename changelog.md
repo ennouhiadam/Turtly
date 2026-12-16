@@ -131,8 +131,10 @@
   publishes `SHA256SUMS`.
 - The manifest records the Turtly version, extension version, release page, and
   each platform's filename and SHA-256 value.
-- The release workflow carries forward the universal installer assets when they
-  are available, so `releases/latest/download` stays usable.
+- The release workflow carries the universal installer assets forward from the
+  newest earlier release, fails if any of the four is missing, and records their
+  hashes. These are separate-project builds, not outputs of this repository, and
+  the release notes distinguish them from the binaries built from the tag.
 - Linux release builds run on Ubuntu 22.04 and fail if the runtime needs a glibc
   newer than 2.35.
 

@@ -354,6 +354,12 @@ jobs:
           Built from source commit \`$COMMIT\` on tag \`$GITHUB_REF_NAME\`.
           Editor extension version: \`$EXTENSION\`.
 
+          The runtime binaries and VSIX are built from this commit. The universal
+          installer assets are unchanged builds from the separate installer
+          project, carried forward from the newest earlier release so the stable
+          download links keep working. Their SHA-256 values are recorded in
+          \`SHA256SUMS\`.
+
           **Install**
 
           Download the universal installer for your computer. One installer works
