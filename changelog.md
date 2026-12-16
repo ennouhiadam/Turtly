@@ -71,6 +71,7 @@
 - Rewrote `tutorial.md` as a sequential 15-chapter beginner course and reduced
   `documentation.md` to a command, project, editor, export, API, and index
   reference so it no longer duplicates the tutorial or the specification.
+- Kept public release documentation and installer links in GitHub.
 - Shortened the README into a landing page with accurate 26.51.1 scope and
   links to limitations, contributing, and security.
 - Added the ordered plan from 26.51 to 1.0 in `roadmap.md`.
