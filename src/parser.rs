@@ -162,6 +162,13 @@ impl Parser {
                 self.require_compound(allow_compound)?;
                 self.parse_func()
             }
+            TokenKind::Try => {
+                self.require_compound(allow_compound)?;
+                self.parse_try_catch()
+            }
+            TokenKind::Catch => Err(self.error("`catch` must follow a `try:` block.")),
+            TokenKind::Import => self.parse_import(),
+            TokenKind::Export => self.parse_export(allow_compound),
             TokenKind::Suppress => self.parse_suppress(allow_compound),
             _ => self.parse_simple_statement(),
         }
@@ -214,7 +221,95 @@ impl Parser {
         Ok(())
     }
 
+    fn parse_try_catch(&mut self) -> Result<Stmt, Error> {
+        let line = self.line();
+        self.advance();
+        let try_body = self.parse_suite()?;
+        if !self.eat(&TokenKind::Catch) {
+            return Err(self.error("Every `try:` block needs a following `catch name:` block."));
+        }
+        let catch_name = self.expect_name("the catch error name")?;
+        let catch_body = self.parse_suite()?;
+        Ok(Stmt::new(
+            StmtKind::TryCatch {
+                try_body,
+                catch_name,
+                catch_body,
+            },
+            line,
+        ))
+    }
+
+    fn parse_import(&mut self) -> Result<Stmt, Error> {
+        let line = self.line();
+        self.advance();
+        let path = match &self.kind() {
+            TokenKind::Text(value) => value.clone(),
+            _ => return Err(self.error(
+                "After `import` I expected a text path, for example `import \"lib/math.trtl\";`.",
+            )),
+        };
+        self.advance();
+        self.finish_simple()?;
+        Ok(Stmt::new(StmtKind::Import { path, line }, line))
+    }
+
+    fn parse_export(&mut self, allow_compound: bool) -> Result<Stmt, Error> {
+        let line = self.line();
+        self.advance();
+        if !matches!(self.kind(), TokenKind::Func) {
+            return Err(self.error(
+                "In this milestone `export` can only export a top-level `func` declaration.",
+            ));
+        }
+        let declaration = self.parse_func_statement(allow_compound)?;
+        Ok(Stmt::new(
+            StmtKind::Export {
+                declaration: Box::new(declaration),
+            },
+            line,
+        ))
+    }
+
+    fn parse_func_statement(&mut self, allow_compound: bool) -> Result<Stmt, Error> {
+        self.require_compound(allow_compound)?;
+        self.parse_func()
+    }
+
     fn parse_simple_statement(&mut self) -> Result<Stmt, Error> {
+        if matches!(self.kind(), TokenKind::Ident(_))
+            && matches!(
+                self.peek_kind(1),
+                TokenKind::PlusEq
+                    | TokenKind::MinusEq
+                    | TokenKind::StarEq
+                    | TokenKind::SlashEq
+                    | TokenKind::FloorDivEq
+                    | TokenKind::PercentEq
+                    | TokenKind::DoubleStarEq
+            )
+        {
+            let line = self.line();
+            let name = match self.kind().clone() {
+                TokenKind::Ident(name) => name,
+                _ => unreachable!("checked ident"),
+            };
+            self.advance();
+            let op = match self.kind() {
+                TokenKind::PlusEq => AssignOp::Add,
+                TokenKind::MinusEq => AssignOp::Sub,
+                TokenKind::StarEq => AssignOp::Mul,
+                TokenKind::SlashEq => AssignOp::Div,
+                TokenKind::FloorDivEq => AssignOp::FloorDiv,
+                TokenKind::PercentEq => AssignOp::Mod,
+                TokenKind::DoubleStarEq => AssignOp::Pow,
+                _ => unreachable!("checked shortcut"),
+            };
+            self.advance();
+            let value = self.parse_expression()?;
+            self.finish_simple()?;
+            return Ok(Stmt::new(StmtKind::Let { name, op, value }, line));
+        }
         match self.kind() {
             TokenKind::Let => self.parse_let(),
             TokenKind::Path => self.parse_path(),
@@ -1001,17 +1096,23 @@ impl Parser {
         let mut expr = self.parse_primary()?;
         loop {
             match self.kind() {
-                TokenKind::LParen => {
-                    let name = match &expr.kind {
-                        ExprKind::Var(name) => name.clone(),
-                        _ => {
-                            return Err(self.error(
-                                "Only a named function can be called, for example `greet(1)` or `call.greet(1)`.",
-                            ))
-                        }
-                    };
-                    expr = self.parse_call(name, expr.line)?;
-                }
+                TokenKind::LParen => match &expr.kind {
+                    ExprKind::Var(name) => {
+                        expr = self.parse_call(name.clone(), expr.line)?;
+                    }
+                    _ => {
+                        let line = expr.line;
+                        self.expect(TokenKind::LParen, "`(` after the callable value")?;
+                        let args = self.parse_call_args()?;
+                        expr = Expr::new(
+                            ExprKind::CallValue {
+                                value: Box::new(expr),
+                                args,
+                            },
+                            line,
+                        );
+                    }
+                },
                 TokenKind::LBracket => {
                     if matches!(self.peek_kind(1), TokenKind::Ident(word) if word == "near" || word == "cut")
                         && matches!(self.peek_kind(2), TokenKind::Colon)

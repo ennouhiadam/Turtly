@@ -61,20 +61,151 @@ pub fn compile(source: &str) -> Result<Program, Error> {
     compile_with_options(source, CompileOptions::default())
 }
 
-#[derive(Debug, Default, Clone, Copy)]
-pub struct CompileOptions {
-    pub _future: (),
+pub fn compile_file(path: impl AsRef<std::path::Path>) -> Result<Program, Error> {
+    let path = path.as_ref();
+    let source = std::fs::read_to_string(path).map_err(|error| {
+        Error::new(
+            ErrorKind::Io,
+            1,
+            format!("I couldn't read `{}`: {error}", path.display()),
+        )
+    })?;
+    compile_with_options(
+        &source,
+        CompileOptions {
+            source_path: Some(path.to_path_buf()),
+        },
+    )
 }
 
-pub fn compile_with_options(source: &str, _options: CompileOptions) -> Result<Program, Error> {
+#[derive(Debug, Default, Clone)]
+pub struct CompileOptions {
+    pub source_path: Option<std::path::PathBuf>,
+}
+
+pub fn compile_with_options(source: &str, options: CompileOptions) -> Result<Program, Error> {
+    let loaded_modules = if options.source_path.is_some() {
+        load_modules(source, &options)?
+    } else {
+        Vec::new()
+    };
     let tokens = lex(source)?;
     let normalized = crate::lexer::normalize_source(source);
-    let statements = parse(tokens).map_err(|e| e.attach_source(&normalized))?;
+    let mut statements = parse(tokens).map_err(|e| e.attach_source(&normalized))?;
+    statements.retain(|stmt| !matches!(stmt.kind, StmtKind::Import { .. }));
+    statements.splice(0..0, loaded_modules);
     let mut program = Compiler::new(source)
         .compile(statements)
         .map_err(|e| e.attach_source(&normalized))?;
     program.source = normalized;
     Ok(program)
+}
+
+fn load_modules(source: &str, options: &CompileOptions) -> Result<Vec<Stmt>, Error> {
+    use std::collections::HashSet;
+    use std::fs;
+
+    fn collect_module(
+        path: &std::path::Path,
+        source: &str,
+        loaded: &mut HashSet<std::path::PathBuf>,
+        functions: &mut Vec<Stmt>,
+    ) -> Result<(), Error> {
+        let canonical = fs::canonicalize(path).map_err(|error| {
+            Error::new(
+                ErrorKind::Compile,
+                1,
+                format!("I couldn't find module `{}`: {error}", path.display()),
+            )
+            .attach_source(source)
+        })?;
+        if !loaded.insert(canonical.clone()) {
+            return Err(Error::new(
+                ErrorKind::Compile,
+                1,
+                format!(
+                    "Circular or repeated module import: `{}`.",
+                    canonical.display()
+                ),
+            )
+            .attach_source(source));
+        }
+
+        let text = fs::read_to_string(&canonical).map_err(|error| {
+            Error::new(
+                ErrorKind::Compile,
+                1,
+                format!("I couldn't read module `{}`: {error}", canonical.display()),
+            )
+            .attach_source(source)
+        })?;
+        let tokens = lex(&text)?;
+        let statements = parse(tokens).map_err(|error| error.attach_source(&text))?;
+        let base = canonical
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
+
+        for stmt in &statements {
+            if let StmtKind::Import { path, line } = &stmt.kind {
+                if std::path::Path::new(path).is_absolute() {
+                    return Err(Error::new(
+                        ErrorKind::Compile,
+                        *line,
+                        "Module imports must use paths relative to the importing file.",
+                    )
+                    .attach_source(&text));
+                }
+                collect_module(&base.join(path), &text, loaded, functions)?;
+            }
+        }
+
+        for stmt in statements {
+            if let StmtKind::Export { declaration } = &stmt.kind {
+                if let StmtKind::Func { name, params, body } = &declaration.kind {
+                    functions.push(Stmt::new(
+                        StmtKind::Func {
+                            name: name.clone(),
+                            params: params.clone(),
+                            body: body.clone(),
+                        },
+                        declaration.line,
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    let entry_path = options
+        .source_path
+        .clone()
+        .unwrap_or_else(|| std::path::PathBuf::from("main.trtl"));
+    let base = entry_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let tokens = lex(source)?;
+    let statements = parse(tokens).map_err(|error| error.attach_source(source))?;
+    let mut loaded = HashSet::new();
+    let entry_canonical = fs::canonicalize(&entry_path).unwrap_or_else(|_| entry_path.clone());
+    loaded.insert(entry_canonical);
+    let mut functions = Vec::new();
+
+    for stmt in &statements {
+        if let StmtKind::Import { path, line } = &stmt.kind {
+            if std::path::Path::new(path).is_absolute() {
+                return Err(Error::new(
+                    ErrorKind::Compile,
+                    *line,
+                    "Module imports must use paths relative to the importing file.",
+                )
+                .attach_source(source));
+            }
+            collect_module(&base.join(path), source, &mut loaded, &mut functions)?;
+        }
+    }
+
+    let _ = statements;
+    Ok(functions)
 }
 
 impl Compiler {
@@ -222,7 +353,7 @@ impl Compiler {
         &mut self,
         stmt: &Stmt,
         top_level: bool,
-        direct: bool,
+        _direct: bool,
     ) -> Result<(), Error> {
         match &stmt.kind {
             StmtKind::Let { name, .. } | StmtKind::PathDecl { name, .. } => {
@@ -276,13 +407,39 @@ impl Compiler {
                     }
                 }
             }
-            StmtKind::Func { name, params, body } => {
-                if !direct {
-                    return Err(self.err(
-                        stmt.line,
-                        "Functions can only be defined at the top level, not inside another block.",
-                    ));
+            StmtKind::Export { declaration } => {
+                if let StmtKind::Func { name, params, body } = &declaration.kind {
+                    if name == "call" {
+                        return Err(self.err(stmt.line, "`call` is reserved because `call.name(...)` is the explicit function call form. Choose another function name."));
+                    }
+                    if builtin_by_name(name).is_some() {
+                        return Err(self.err(stmt.line, format!("`{name}` is already a built-in function. Choose another function name.")));
+                    }
+                    if self.function_indices.contains_key(name) {
+                        return Err(self.err(
+                            stmt.line,
+                            format!(
+                                "There is already a function called `{name}`. Rename one of them."
+                            ),
+                        ));
+                    }
+                    let mut seen = HashMap::new();
+                    for p in params {
+                        if seen.insert(p.name.clone(), ()).is_some() {
+                            return Err(self.err(stmt.line, format!("The parameter `{}` appears twice. Give each parameter a different name.", p.name)));
+                        }
+                    }
+                    let index = self.functions.len() as u32;
+                    self.function_indices.insert(name.clone(), index);
+                    self.functions.push(FnDecl {
+                        name: name.clone(),
+                        params: params.clone(),
+                        body: body.clone(),
+                        line: stmt.line,
+                    });
                 }
+            }
+            StmtKind::Func { name, params, body } => {
                 if name == "call" {
                     return Err(self.err(
                         stmt.line,
@@ -298,10 +455,24 @@ impl Compiler {
                     ));
                 }
                 if self.function_indices.contains_key(name) {
-                    return Err(self.err(
-                        stmt.line,
-                        format!("There is already a function called `{name}`. Rename one of them."),
-                    ));
+                    if let Some(existing) = self.function_indices.get(name).copied() {
+                        let index = existing;
+                        let captures: Vec<u32> = self.local_vars.values().copied().collect();
+                        for slot in &captures {
+                            self.emit(Op::LoadLocal(*slot), stmt.line);
+                        }
+                        self.emit(
+                            Op::MakeClosure {
+                                function: index,
+                                capture_count: captures.len() as u16,
+                            },
+                            stmt.line,
+                        );
+                        let slot = self.alloc_temp();
+                        self.local_vars.insert(name.clone(), slot);
+                        self.emit_store(Target::Local(slot), stmt.line);
+                        return Ok(());
+                    }
                 }
                 let mut seen = HashMap::new();
                 for p in params {
@@ -379,7 +550,7 @@ impl Compiler {
         let stack_depth = self.sp as u32;
         self.compile_statement_inner(stmt, protected)?;
         let end = self.code.len() as u32;
-        if protected && end > start {
+        if protected && end > start && !matches!(stmt.kind, StmtKind::TryCatch { .. }) {
             self.add_exception(start, end, end, stack_depth);
         }
         Ok(())
@@ -643,6 +814,47 @@ impl Compiler {
             StmtKind::SuppressBlock(body) => {
                 self.compile_block(body, true)?;
             }
+            StmtKind::TryCatch {
+                try_body,
+                catch_name,
+                catch_body,
+            } => {
+                let (catch_slot, catch_global) = if let Some(slot) = self.local_vars.get(catch_name)
+                {
+                    (*slot, false)
+                } else if !self.in_function {
+                    let slot = self.ensure_global_var(catch_name);
+                    (slot, true)
+                } else {
+                    let slot = self.max_locals;
+                    self.max_locals = self.max_locals.saturating_add(1);
+                    self.local_vars.insert(catch_name.clone(), slot);
+                    self.slot_names.insert(slot, catch_name.clone());
+                    (slot, false)
+                };
+                let try_start = self.code.len() as u32;
+                let stack_depth = self.sp as u32;
+                self.compile_block(try_body, false)?;
+                let try_end = self.code.len() as u32;
+                let catch_jump = self.emit_jump(Op::Jump(0), stmt.line);
+                let catch_start = self.code.len() as u32;
+                self.emit(
+                    Op::RuntimeErrorToValue {
+                        dest: catch_slot,
+                        global: catch_global,
+                    },
+                    stmt.line,
+                );
+                self.compile_block(catch_body, protected)?;
+                let catch_end = self.code.len() as u32;
+                self.add_exception(try_start, try_end, catch_start, stack_depth);
+                self.patch_jump(catch_jump);
+                let _ = catch_end;
+            }
+            StmtKind::Import { .. } => {}
+            StmtKind::Export { declaration } => {
+                self.compile_statement_inner(declaration, protected)?;
+            }
             StmtKind::Expr(expr) => {
                 if is_suppress_call(expr) {
                     self.emit(Op::Null, stmt.line);
@@ -807,6 +1019,14 @@ impl Compiler {
                     self.emit(Op::LoadLocal(*slot), expr.line);
                 } else if let Some(slot) = self.global_vars.get(name) {
                     self.emit(Op::LoadGlobal(*slot), expr.line);
+                } else if let Some(index) = self.function_indices.get(name).copied() {
+                    self.emit(
+                        Op::MakeClosure {
+                            function: index,
+                            capture_count: 0,
+                        },
+                        expr.line,
+                    );
                 } else if protected {
                     self.emit_failure(
                         expr.line,
@@ -934,6 +1154,38 @@ impl Compiler {
                     );
                     return Ok(());
                 }
+                if let Some(slot) = self.local_vars.get(name).copied() {
+                    if args.iter().any(|arg| arg.name.is_some()) {
+                        return Err(self.err(expr.line, "Calling a function value uses positional values only in this milestone."));
+                    }
+                    self.emit(Op::LoadLocal(slot), expr.line);
+                    for arg in args {
+                        self.compile_expr(&arg.value, protected)?;
+                    }
+                    self.emit(
+                        Op::CallValue {
+                            argc: args.len() as u16,
+                        },
+                        expr.line,
+                    );
+                    return Ok(());
+                }
+                if let Some(slot) = self.global_vars.get(name).copied() {
+                    if args.iter().any(|arg| arg.name.is_some()) {
+                        return Err(self.err(expr.line, "Calling a function value uses positional values only in this milestone."));
+                    }
+                    self.emit(Op::LoadGlobal(slot), expr.line);
+                    for arg in args {
+                        self.compile_expr(&arg.value, protected)?;
+                    }
+                    self.emit(
+                        Op::CallValue {
+                            argc: args.len() as u16,
+                        },
+                        expr.line,
+                    );
+                    return Ok(());
+                }
                 let Some(index) = self.function_indices.get(name).copied() else {
                     let msg = format!(
                         "I don't know a function called `{name}`. Define it with `func {name}(...):` (functions can be defined in any order)."
@@ -1050,6 +1302,24 @@ impl Compiler {
                     Op::Call {
                         function: index,
                         argc: count,
+                    },
+                    expr.line,
+                );
+            }
+            ExprKind::CallValue { value, args } => {
+                if args.iter().any(|arg| arg.name.is_some()) {
+                    return Err(self.err(
+                        expr.line,
+                        "Calling a function value uses positional values only in this milestone.",
+                    ));
+                }
+                self.compile_expr(value, protected)?;
+                for arg in args {
+                    self.compile_expr(&arg.value, protected)?;
+                }
+                self.emit(
+                    Op::CallValue {
+                        argc: args.len() as u16,
                     },
                     expr.line,
                 );
@@ -1611,6 +1881,18 @@ fn collect_global_names(body: &[Stmt], names: &mut HashSet<String>) {
             StmtKind::While { body, .. }
             | StmtKind::For { body, .. }
             | StmtKind::SuppressBlock(body) => collect_global_names(body, names),
+            StmtKind::TryCatch {
+                try_body,
+                catch_body,
+                ..
+            } => {
+                collect_global_names(try_body, names);
+                collect_global_names(catch_body, names);
+            }
+            StmtKind::Export { declaration } => {
+                collect_global_names(std::slice::from_ref(declaration.as_ref()), names);
+            }
+            StmtKind::Import { .. } => {}
             StmtKind::Match { cases, .. } => {
                 for case in cases {
                     collect_global_names(&case.body, names);
@@ -1661,6 +1943,24 @@ fn collect_local_names(
             StmtKind::While { body, .. } | StmtKind::SuppressBlock(body) => {
                 collect_local_names(body, declared_globals, locals, slot_count);
             }
+            StmtKind::TryCatch {
+                try_body,
+                catch_name,
+                catch_body,
+            } => {
+                collect_local_names(try_body, declared_globals, locals, slot_count);
+                allocate_named(locals, slot_count, catch_name);
+                collect_local_names(catch_body, declared_globals, locals, slot_count);
+            }
+            StmtKind::Export { declaration } => {
+                collect_local_names(
+                    std::slice::from_ref(declaration.as_ref()),
+                    declared_globals,
+                    locals,
+                    slot_count,
+                );
+            }
+            StmtKind::Import { .. } => {}
             StmtKind::If {
                 branches,
                 else_body,
@@ -1750,6 +2050,21 @@ mod tests {
             .code
             .iter()
             .any(|op| matches!(op, Op::LoadGlobal(_))));
+    }
+
+    #[test]
+    fn try_catch_bytecode_has_range() {
+        let p = try_program("try:\n    output.nl(10 / 0);\ncatch error:\n    output.nl(error[\"kind\"]);\noutput.nl(\"done\");\n").unwrap();
+        eprintln!("code={:?}", p.main.code);
+        eprintln!("exceptions={:?}", p.main.exceptions);
+        assert!(!p.main.exceptions.is_empty());
+    }
+
+    #[test]
+    fn try_catch_runtime_bytecode() {
+        let p = try_program("try:\n    output.nl(10 / 0);\ncatch error:\n    output.nl(error[\"kind\"]);\noutput.nl(\"done\");\n").unwrap();
+        eprintln!("code={:?}", p.main.code);
+        eprintln!("exceptions={:?}", p.main.exceptions);
     }
 
     #[test]

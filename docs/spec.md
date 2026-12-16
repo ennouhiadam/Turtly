@@ -662,7 +662,56 @@ shortest correct decimal representation, so `0.29[cut:2]` remains `0.29` and
 `2.00[cut:2]` displays as `2`. The decimal count must be a whole number from 0
 to 1000. `near` and `cut` are only valid in this position inside `round(...)`.
 
-## 14. Errors
+## 14. Modules, function values, and try/catch
+
+### Modules
+
+A file imports a module with `import "relative/path.trtl";`. The path is resolved
+against the importing file. Absolute paths are compile errors. A module is loaded
+once by canonical path. Missing modules, unreadable modules, repeated imports,
+and circular imports are compile errors.
+
+A module exports top-level functions explicitly:
+
+```text
+export func double(value):
+    return value * 2;
+```
+
+The importing file calls the exported function by name. Module namespaces and
+package registries are not part of this milestone.
+
+### Function values
+
+Top-level functions are first-class values. Assign them, pass them, store them,
+and call them through a variable or dictionary entry:
+
+```turtly
+func double(value):
+    return value * 2;
+
+let operation = double;
+output.nl(operation(4));
+```
+
+Dynamic calls do not support named arguments. Nested functions and lexical
+captures are not implemented.
+
+### Try/catch
+
+```turtly
+try:
+    output.nl(10 / 0);
+catch error:
+    output.nl(error["message"]);
+```
+
+The catch name is a keyed dictionary with `message`, `line`, `kind`, and `stack`.
+Catchable failures are runtime and host failures. Lexer, parser, unresolved-name,
+and other compile errors cannot be caught. `stop` is not a catchable failure.
+Execution resumes after the catch block.
+
+## 15. Errors
 
 Lexer, parser, compiler, runtime, I/O, and usage errors use one friendly error
 type. A language error records its kind, line number, message, and source line.
@@ -674,7 +723,7 @@ counts, invalid assignment targets, unknown methods, and break or continue
 outside loops. Runtime rejects type mismatches, division by zero, out-of-range
 indexes, missing values, exceeded limits, and host I/O failures.
 
-## 15. Limits
+## 16. Limits
 
 - Maximum parser nesting: 400.
 - Maximum nested function calls: 1000.
@@ -685,7 +734,7 @@ indexes, missing values, exceeded limits, and host I/O failures.
 
 Limits produce friendly errors, not aborts.
 
-## 16. Execution model
+## 17. Execution model
 
 A program is lexed to tokens, parsed to an abstract syntax tree, compiled to
 bytecode, and executed by the virtual machine. The VM uses a value stack,
@@ -697,7 +746,7 @@ All program output, input prompts, suppressed-error reporting, and path file
 operations go through the `Host` trait. The VM itself has no direct terminal or
 filesystem access.
 
-## 17. Worked example
+## 18. Worked example
 
 ```turtly
 func fibonacci(n):

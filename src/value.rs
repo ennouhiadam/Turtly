@@ -344,6 +344,12 @@ impl PartialEq for Number {
 }
 
 #[derive(Clone)]
+pub struct Closure {
+    pub function: u32,
+    pub captures: Rc<RefCell<Vec<Value>>>,
+}
+
+#[derive(Clone)]
 pub enum Value {
     Uninit,
     Null,
@@ -352,6 +358,7 @@ pub enum Value {
     Text(Rc<str>),
     Path(Rc<str>),
     Dict(DictRef),
+    Closure(Rc<Closure>),
 
     Range { start: i64, stop: i64 },
 
@@ -418,6 +425,7 @@ impl Value {
             Value::Text(_) => "text",
             Value::Path(_) => "path",
             Value::Dict(_) => "dictionary",
+            Value::Closure(_) => "function",
             Value::Range { .. } => "range",
             Value::Iterator(_) => "loop",
         }
@@ -431,6 +439,7 @@ impl Value {
             Value::Number(n) => Ok(n.truthy()),
             Value::Text(s) | Value::Path(s) => Ok(!s.is_empty()),
             Value::Dict(d) => Ok(!d.borrow().is_empty()),
+            Value::Closure(_) => Ok(true),
             Value::Range { start, stop } => Ok(start <= stop),
             Value::Iterator(_) => Ok(true),
         }
@@ -447,6 +456,7 @@ impl Value {
             Value::Number(n) => n.text(),
             Value::Bool(b) => b.to_string(),
             Value::Text(s) | Value::Path(s) => s.to_string(),
+            Value::Closure(_) => "<function>".to_string(),
             Value::Dict(items) => {
                 let key = Rc::as_ptr(items) as usize;
                 if depth >= 64 {
@@ -504,6 +514,7 @@ impl Value {
             (Value::Range { start: a, stop: b }, Value::Range { start: c, stop: d }) => {
                 a == c && b == d
             }
+            (Value::Closure(a), Value::Closure(b)) => Rc::ptr_eq(a, b),
             (Value::Iterator(a), Value::Iterator(b)) => Rc::ptr_eq(a, b),
             _ => false,
         }

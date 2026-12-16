@@ -1,5 +1,25 @@
 # Changelog
 
+## Next — Phase 1 language foundation
+
+### Implemented
+
+- Added module parsing and `compile_file` loading for explicit exported
+  top-level functions with relative paths, missing-module errors, and cycle
+  detection.
+- Added top-level function values: functions can be assigned, passed, stored,
+  and called through variables or dictionary entries.
+- Added `try/catch` for runtime and host failures. The catch dictionary exposes
+  `message`, `line`, `kind`, and `stack`.
+- Added lexer, parser, AST, bytecode, compiler, VM, test, tutorial, specification,
+  and editor-completion groundwork for modules and recoverable errors.
+
+### Remaining
+
+- Lexical closures and nested captured mutable variables.
+- Full module conformance and missing-export diagnostics.
+- Phase 1 conformance suite and final milestone release.
+
 ## 26.51.1
 
 16 December 2026
@@ -156,9 +176,10 @@
 
 ### Repository and documentation
 
-- Kept the runtime and tooling public under the MIT License. Installer builds
-  and installer-specific automation remain outside this repository.
-- Installer-specific build and test automation remains outside core runtime CI.
+- Kept the runtime and tooling public under the MIT License and added installer
+  source under `installer/` with the same repository license.
+- Moved installer-specific build and test automation out of the core runtime
+  workflows while keeping source and release guidance in this repository.
 - Documented `turtly --update`, the universal installer, the release manifest,
   and checksum verification.
 - Added this changelog.

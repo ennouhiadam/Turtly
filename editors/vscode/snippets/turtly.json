@@ -199,5 +199,33 @@
       "$0"
     ],
     "description": "Drop digits after a decimal place, toward zero."
+  },
+  "try-catch": {
+    "prefix": "try",
+    "scope": "source.turtly",
+    "description": "Catch a recoverable runtime error",
+    "body": [
+      "try:",
+      "    $1",
+      "catch error:",
+      "    output.nl(error[\"message\"]);"
+    ]
+  },
+  "import": {
+    "prefix": "import",
+    "scope": "source.turtly",
+    "description": "Import a relative module",
+    "body": [
+      "import \"$1\";"
+    ]
+  },
+  "export-func": {
+    "prefix": "export",
+    "scope": "source.turtly",
+    "description": "Export a top-level function",
+    "body": [
+      "export func $1($2):",
+      "    return $3;"
+    ]
   }
 }

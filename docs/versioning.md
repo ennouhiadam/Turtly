@@ -3,8 +3,8 @@
 Turtly is pre-1.0 software. This policy describes how versions are chosen, what
 changes are allowed, which releases receive fixes, and how features are
 deprecated. It applies to the MIT-licensed repository and its release assets.
-The desktop installer is distributed separately and is not source code in
-this repository.
+The desktop installer follows its own release checklist in
+[releases.md](releases.md).
 
 ## Version numbers
 
@@ -69,9 +69,9 @@ policy below. Any change to this promise will be documented before release.
 - Supported platforms for 26.51.1 are Linux x86_64 (glibc 2.35 or newer),
   Windows x86_64, macOS arm64, and macOS x86_64. Other targets are unsupported
   and may fail to install or update.
-- The desktop installer is distributed separately and is not source code in
-  this repository. It is maintained and supported outside this repository and
-  is not covered by this repository's MIT License.
+- The desktop installer is supported separately from the
+  own projects; see [releases.md](releases.md) for their checklists. They are
+  not covered by this repository's MIT License.
 
 ## Deprecation
 

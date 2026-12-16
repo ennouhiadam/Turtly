@@ -69,6 +69,22 @@ const KEYWORDS = {
     detail: 'keyword',
     documentation: 'A `suppress:` block catches runtime and unresolved-name failures in each statement. `suppress();` protects the whole enclosing function or main program.'
   },
+  try: {
+    detail: 'keyword',
+    documentation: 'A `try:` block catches runtime and unresolved-name failures in `catch name:`. It never catches lexer or parser errors.'
+  },
+  catch: {
+    detail: 'keyword',
+    documentation: 'A `catch name:` block follows `try:` and receives a keyed dictionary with `message`, `line`, `kind`, and `stack`.'
+  },
+  import: {
+    detail: 'keyword',
+    documentation: '`import "relative/module.trtl";` loads one module relative to the importing file.'
+  },
+  export: {
+    detail: 'keyword',
+    documentation: '`export func name(...):` makes a top-level function available to importing files.'
+  },
   global: {
     detail: 'keyword',
     documentation: '`global name` on its own line inside a function lets a shortcut assignment such as `let name += 1;` change an existing global.'

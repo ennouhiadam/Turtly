@@ -13,7 +13,7 @@ pub mod update;
 pub mod value;
 pub mod vm;
 
-pub use compiler::compile;
+pub use compiler::{compile, compile_file, CompileOptions};
 pub use error::{Error, ErrorKind};
 pub use host::{Host, InMemoryHost};
 pub use value::Value;

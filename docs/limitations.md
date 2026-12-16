@@ -25,13 +25,18 @@ Not shipped in 26.51.1:
 - no windowed runtime, GPU windows, visual app builder, styling engine, or
   local save API; [app_syntax.md](app_syntax.md) is a design preview and its
   syntax is not accepted by the current compiler;
-- no modules, imports, multi-file projects, first-class functions, closures,
-  classes, records, enums, or recoverable `try`/`catch` errors;
+- modules support explicit exported top-level functions and relative imports;
+  package registries and module namespaces are not available;
+- top-level functions may be passed, stored, and called as values; nested
+  functions and lexical captures are not yet implemented;
+- `try/catch` catches runtime and host failures; syntax and unresolved-name
+  compile errors are not catchable;
+- no classes, records, enums, or a stable package format.
 - no REPL, formatter, linter, test runner, or debugger;
 - no network, process spawning, environment access, clipboard access, or
   threads in programs;
-- the desktop installer is distributed separately and is not source code in
-  this repository.
+- the desktop installer source is maintained in `installer/` under this
+  repository's MIT License.
 
 ## Language and runtime limits
 

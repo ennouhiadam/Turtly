@@ -98,6 +98,10 @@ pub enum ExprKind {
         name: String,
         args: Vec<CallArg>,
     },
+    CallValue {
+        value: Box<Expr>,
+        args: Vec<CallArg>,
+    },
     Round {
         value: Box<Expr>,
         mode: RoundMode,
@@ -220,5 +224,17 @@ pub enum StmtKind {
     Pass,
     Stop,
     SuppressBlock(Vec<Stmt>),
+    TryCatch {
+        try_body: Vec<Stmt>,
+        catch_name: String,
+        catch_body: Vec<Stmt>,
+    },
+    Import {
+        path: String,
+        line: u32,
+    },
+    Export {
+        declaration: Box<Stmt>,
+    },
     Expr(Expr),
 }

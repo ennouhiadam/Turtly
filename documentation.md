@@ -188,6 +188,39 @@ the historical `v26.51` provenance note are in
 in [docs/versioning.md](docs/versioning.md). Known limits are in
 [docs/limitations.md](docs/limitations.md).
 
+## Modules and first-class functions
+
+A file imports exported top-level functions from another source file:
+
+```text
+import "lib/math.trtl";
+output.nl(double(4));
+```
+
+The module declares:
+
+```text
+export func double(value):
+    return value * 2;
+```
+
+Top-level functions may be assigned, passed, stored, and called dynamically.
+Nested functions and lexical captures are not implemented.
+
+## Recoverable errors
+
+Use `try/catch` for runtime and host failures:
+
+```text
+try:
+    output.nl(10 / 0);
+catch error:
+    output.nl(error["message"]);
+```
+
+The catch variable is a keyed dictionary with `message`, `line`, `kind`, and
+`stack`. Lexer, parser, and unresolved-name compile errors cannot be caught.
+
 ## Rust API
 
 The library exposes `compile`, `run_source`, `Vm`, `RunConfig`, `Value`, `Host`,
@@ -280,8 +313,8 @@ tools/            release tooling such as the SBOM generator
 .github/          CI, fuzzing, and release workflows
 ```
 
-The desktop installer is distributed separately and is not source code in
-this repository.
+The desktop installer source is included in `installer/` and is covered by the
+MIT License. It has its own build and release process.
 
 ## Tests
 

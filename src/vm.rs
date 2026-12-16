@@ -7,7 +7,7 @@ use crate::bytecode::{
 use crate::error::{Error, ErrorKind, StackFrame};
 use crate::host::Host;
 use crate::limits::{MAX_CALL_DEPTH, MAX_DICT_ITEMS, MAX_TEXT_REPEAT_BYTES};
-use crate::value::{normalize_path, DictEntries, DictRef, IterValue, Number, Value};
+use crate::value::{normalize_path, Closure, DictEntries, DictRef, IterValue, Number, Value};
 
 #[inline(always)]
 fn compare_numbers(cmp: CompareOp, a: Number, b: Number) -> bool {
@@ -71,6 +71,7 @@ pub struct Vm<'a> {
     globals: Vec<Value>,
     frames: Vec<Frame>,
     rng: u64,
+    caught_error: Option<Error>,
 }
 
 impl<'a> Vm<'a> {
@@ -83,6 +84,7 @@ impl<'a> Vm<'a> {
             globals: Vec::new(),
             frames: Vec::new(),
             rng: seed_rng(),
+            caught_error: None,
         }
     }
 
@@ -152,6 +154,54 @@ impl<'a> Vm<'a> {
             };
 
             match op {
+                Op::RuntimeErrorToValue { dest, global } => {
+                    let error = match self.caught_error.clone() {
+                        Some(error) => error,
+                        None => Error::new(
+                            ErrorKind::Runtime,
+                            function.line_at(pc),
+                            "The catch block has no runtime error.",
+                        ),
+                    };
+                    let kind = match error.kind {
+                        ErrorKind::Runtime | ErrorKind::Compile => "runtime",
+                        ErrorKind::Io => "host",
+                        ErrorKind::Lex | ErrorKind::Parse | ErrorKind::Usage => "name",
+                    };
+                    let mut stack = String::new();
+                    for frame in &error.stack {
+                        if !stack.is_empty() {
+                            stack.push('\n');
+                        }
+                        stack.push_str(&format!("at {} (line {})", frame.function, frame.line));
+                    }
+                    if error.stack_omitted > 0 {
+                        if !stack.is_empty() {
+                            stack.push('\n');
+                        }
+                        stack.push_str(&format!("... and {} more calls", error.stack_omitted));
+                    }
+                    let value = Value::keyed_dict(vec![
+                        (Value::text("message"), Value::text(error.message)),
+                        (Value::text("line"), Value::int(error.line as i64)),
+                        (Value::text("kind"), Value::text(kind)),
+                        (Value::text("stack"), Value::text(stack)),
+                    ]);
+                    if global {
+                        if dest as usize >= self.globals.len() {
+                            self.globals.resize(dest as usize + 1, Value::Uninit);
+                        }
+                        self.globals[dest as usize] = value;
+                    } else {
+                        let slot = base.saturating_add(dest as usize);
+                        if slot >= self.stack.len() {
+                            self.stack.resize(slot.saturating_add(1), Value::Uninit);
+                        }
+                        self.stack[slot] = value;
+                    }
+                    pc += 1;
+                    continue;
+                }
                 Op::Jump(target) => {
                     pc = target as usize;
                     continue;
@@ -879,6 +929,40 @@ impl<'a> Vm<'a> {
                 let value = self.call_builtin(builtin, args, line)?;
                 self.stack.push(value);
             }
+            Op::CallValue { argc } => {
+                let count = argc as usize;
+                let value_index = self.stack.len().saturating_sub(count.saturating_add(1));
+                let value = self.stack[value_index].clone();
+                match value {
+                    Value::Closure(closure) => {
+                        let captures = closure.captures.borrow().clone();
+                        self.stack.remove(value_index);
+                        self.call_closure(closure.function, &captures, argc, pc, line)?;
+                        return Ok(Step::Enter);
+                    }
+                    other => {
+                        return Err(self.runtime_error(
+                            line,
+                            format!(
+                                "I tried to call {}, but it isn't a function.",
+                                article(other.type_name())
+                            ),
+                        ))
+                    }
+                }
+            }
+            Op::MakeClosure {
+                function,
+                capture_count,
+            } => {
+                let count = capture_count as usize;
+                let start = self.stack.len().saturating_sub(count);
+                let captures = self.stack.drain(start..).collect();
+                self.stack.push(Value::Closure(Rc::new(Closure {
+                    function,
+                    captures: Rc::new(RefCell::new(captures)),
+                })));
+            }
             Op::CallMethod { method, argc } => {
                 let count = argc as usize;
                 if self.stack.len() < count.saturating_add(1) {
@@ -1003,6 +1087,51 @@ impl<'a> Vm<'a> {
                         }
                     }
                     None => return Ok(Step::Jump(end)),
+                }
+            }
+            Op::RuntimeErrorToValue { dest, global } => {
+                let error = self.caught_error.clone().unwrap_or_else(|| {
+                    Error::new(
+                        ErrorKind::Runtime,
+                        line,
+                        "The catch block has no runtime error.",
+                    )
+                });
+                let kind = match error.kind {
+                    ErrorKind::Runtime | ErrorKind::Compile => "runtime",
+                    ErrorKind::Io => "host",
+                    ErrorKind::Lex | ErrorKind::Parse | ErrorKind::Usage => "name",
+                };
+                let mut stack = String::new();
+                for frame in &error.stack {
+                    if !stack.is_empty() {
+                        stack.push('\n');
+                    }
+                    stack.push_str(&format!("at {} (line {})", frame.function, frame.line));
+                }
+                if error.stack_omitted > 0 {
+                    if !stack.is_empty() {
+                        stack.push('\n');
+                    }
+                    stack.push_str(&format!("... and {} more calls", error.stack_omitted));
+                }
+                let value = Value::keyed_dict(vec![
+                    (Value::text("message"), Value::text(error.message)),
+                    (Value::text("line"), Value::int(error.line as i64)),
+                    (Value::text("kind"), Value::text(kind)),
+                    (Value::text("stack"), Value::text(stack)),
+                ]);
+                if global {
+                    if dest as usize >= self.globals.len() {
+                        self.globals.resize(dest as usize + 1, Value::Uninit);
+                    }
+                    self.globals[dest as usize] = value;
+                } else {
+                    let index = self.frames[frame_idx].base.saturating_add(dest as usize);
+                    if index >= self.stack.len() {
+                        self.stack.resize(index.saturating_add(1), Value::Uninit);
+                    }
+                    self.stack[index] = value;
                 }
             }
             Op::Fail(message) => {
@@ -1472,6 +1601,66 @@ impl<'a> Vm<'a> {
     }
 
     #[inline(always)]
+    fn call_closure(
+        &mut self,
+        function: u32,
+        captures: &[Value],
+        argc: u16,
+        pc: usize,
+        line: u32,
+    ) -> Result<(), Error> {
+        if self.frames.len() >= MAX_CALL_DEPTH {
+            return Err(self.runtime_error(
+                line,
+                format!(
+                    "I stopped after {MAX_CALL_DEPTH} nested function calls. This usually means a function is calling itself forever. Check its stopping condition.",
+                ),
+            ));
+        }
+        let Some(proto) = self.program.functions.get(function as usize) else {
+            return Err(self.internal_error(line));
+        };
+        let arity = proto.arity as usize;
+        let max_locals = proto.max_locals as usize;
+        if arity != argc as usize {
+            return Err(self.runtime_error(
+                line,
+                format!(
+                    "This function needs {arity} arguments, but I found {}.",
+                    argc
+                ),
+            ));
+        }
+        if self.stack.len() < argc as usize {
+            return Err(self.internal_error(line));
+        }
+        let base = self.stack.len().saturating_sub(argc as usize);
+        if argc as usize != arity {
+            return Err(self.internal_error(line));
+        }
+        if captures.len() > max_locals.saturating_sub(arity) {
+            return Err(self.internal_error(line));
+        }
+        self.stack.extend(captures.iter().cloned());
+        if max_locals > arity.saturating_add(captures.len()) {
+            self.stack.extend(std::iter::repeat_n(
+                Value::Uninit,
+                max_locals - arity - captures.len(),
+            ))
+        }
+        if let Some(caller) = self.frames.last_mut() {
+            caller.ip = pc + 1;
+        }
+        self.frames.push(Frame {
+            function: Some(function),
+            ip: 0,
+            base,
+            call_pc: pc,
+        });
+        Ok(())
+    }
+
+    #[inline(always)]
     fn return_from_frame(&mut self, value: Value, line: u32) -> Result<(), Error> {
         if self.frames.len() <= 1 {
             return Err(self.internal_error(line));
@@ -1584,6 +1773,7 @@ impl<'a> Vm<'a> {
                     .saturating_add(entry.stack_depth as usize)
                     .min(self.stack.len());
                 self.stack.truncate(depth);
+                self.caught_error = Some(err.clone());
                 self.frames[check_frame].ip = entry.dest as usize;
                 if self.config.show_suppressed {
                     let notice =

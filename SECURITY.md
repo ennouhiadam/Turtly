@@ -72,8 +72,9 @@ service disruption will not be treated as a violation of the Code of Conduct.
   the runtime.
 - Security properties of external tools such as `mksquashfs`, `nfpm`,
   `codesign`, `rustup`, VS Code, VSCodium, or Open VSX.
-- Installer releases and installer-specific security reports are handled
-  outside this repository.
+- Installer releases not built from the source under `installer/` or not
+  reproducible from that source. Report installer source issues through this
+  repository's security process.
 - Findings that require modifying the user's own machine or already having
   local code execution.
 - Social engineering, phishing, or physical attacks.

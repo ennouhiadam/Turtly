@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::compiler::compile;
+use crate::compiler::{compile, compile_file};
 use crate::host::StdioHost;
 use crate::packaging::{
     self, app_binary, app_info, build_appimage, build_aur, build_deb, build_rpm, build_tar_gz,
@@ -116,8 +116,8 @@ fn run_command(args: &[String]) -> Result<i32, String> {
         return Err("Oops! Which file should I run?\nTry `turtly run hello.trtl`.".to_string());
     };
     let path = Path::new(file);
-    let source = read_source(path)?;
-    let program = match compile(&source) {
+    let _source = read_source(path)?;
+    let program = match compile_file(path) {
         Ok(program) => program,
         Err(error) => {
             eprint!("{error}");
@@ -150,7 +150,8 @@ fn check_command(args: &[String]) -> Result<i32, String> {
         return Err("Oops! Which file should I check?\nTry `turtly check hello.trtl`.".to_string());
     };
     let source = read_source(Path::new(file))?;
-    match compile(&source) {
+    let _ = source;
+    match compile_file(Path::new(file)) {
         Ok(program) => {
             println!(
                 "Turtly checked `{file}` successfully ({} instructions).",
@@ -375,7 +376,8 @@ fn export_command(args: &[String]) -> Result<i32, String> {
     };
     let path = PathBuf::from(&file);
     let source = read_source(&path)?;
-    if let Err(error) = compile(&source) {
+    let _ = source;
+    if let Err(error) = compile_file(&path) {
         eprint!("{error}");
         return Ok(1);
     }
@@ -534,7 +536,8 @@ fn info_command(args: &[String]) -> Result<i32, String> {
         }
         Ok(None) if path.extension().and_then(|e| e.to_str()) == Some("trtl") => {
             let source = read_source(&path)?;
-            match compile(&source) {
+            let _ = source;
+            match compile_file(&path) {
                 Ok(program) => {
                     println!("Turtly source: {}", path.display());
                     println!("Instructions: {}", program.instruction_count());

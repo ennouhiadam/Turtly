@@ -86,7 +86,6 @@ builds up one idea at a time.
 
 ## License
 
-The source, documentation, examples, and packaging scripts are MIT licensed. The
-Turtly name and logos are brand assets; see [trademarks.md](trademarks.md). The
-desktop installer is distributed separately and is not source code in this
-repository.
+The source, documentation, examples, packaging scripts, and desktop installer
+source are MIT licensed. The Turtly name and logos are brand assets; see
+[trademarks.md](trademarks.md).

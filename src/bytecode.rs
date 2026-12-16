@@ -285,6 +285,13 @@ pub enum Op {
         method: Method,
         argc: u16,
     },
+    CallValue {
+        argc: u16,
+    },
+    MakeClosure {
+        function: u32,
+        capture_count: u16,
+    },
     Return,
     ReturnNull,
     Halt,
@@ -305,6 +312,10 @@ pub enum Op {
     },
 
     Fail(u32),
+    RuntimeErrorToValue {
+        dest: u32,
+        global: bool,
+    },
     Round(RoundOp),
 
     CompareLocalConstJump {

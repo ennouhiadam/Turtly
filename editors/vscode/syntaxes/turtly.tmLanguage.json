@@ -147,7 +147,7 @@
       "name": "keyword.operator.word.turtly"
     },
     {
-      "match": "\\b(?:let|path|dict|const|if|elif|else|while|for|func|return|break|continue|pass|stop|suppress|global)\\b",
+      "match": "\\b(?:let|path|dict|const|if|elif|else|while|for|func|return|break|continue|pass|stop|suppress|try|catch|import|export|global)\\b",
       "name": "keyword.control.turtly"
     },
     {

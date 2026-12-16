@@ -1,8 +1,8 @@
 # Release process and integrity
 
 This document explains how Turtly release assets are built and verified, what
-is published with each release, how to reproduce builds, and how the separate
-desktop installer is distributed.
+is published with each release, how to reproduce builds, and the installer
+source checklist.
 
 ## Source of truth and provenance
 
@@ -186,7 +186,8 @@ SOURCE_DATE_EPOCH=0 python3 tools/sbom.py --version 26.51.1 \
 
 ## Installer release checklist
 
-The desktop installer is a separate project outside this MIT repository. It is
+The desktop installer source is maintained in `installer/` under this MIT
+repository. It is
 not built by this workflow, no license is granted for it here, and its own
 project must pass its tests before shipping.
 
@@ -209,3 +210,17 @@ project must pass its tests before shipping.
    notarized or Windows builds are signed unless that is true for the assets.
 7. Recheck glibc and platform wording against the release they install, and
    update the installer's own documentation and changelog.
+
+## Installer source release checklist
+
+The installer source in `installer/` is covered by this repository's MIT
+License. Its published builds must be reproducible from the source commit and
+its own build instructions.
+
+1. Build and test the installer source from a clean checkout.
+2. Record the installer commit, runtime version, and editor version.
+3. Verify checksums before publishing and after download.
+4. Sign the checksum file and publish the signature and certificate.
+5. Test install, repair, update, and uninstall on every supported platform.
+6. Verify no secrets or credentials are bundled or written to logs.
+7. Update installer documentation and this repository's changelog together.

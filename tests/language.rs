@@ -488,6 +488,117 @@ fn suppress_skips_call_statement_when_callee_fails() {
 }
 
 #[test]
+fn try_catch_recovers_runtime_error() {
+    let out = run("try:\n    output.nl(10 / 0);\ncatch error:\n    output.nl(error[\"kind\"]);\n    output.nl(error[\"line\"]);\noutput.nl(\"done\");\n");
+    assert_eq!(out, "runtime\n2\ndone\n");
+}
+
+#[test]
+fn try_catch_name_error_is_a_compile_error() {
+    let e = err(
+        "try:\n    output.nl(missing_name);\ncatch error:\n    output.nl(error[\"message\"]);\n",
+    );
+    assert!(
+        e.message.contains("I don't know a variable called") || e.message.contains("missing_name")
+    );
+}
+
+#[test]
+fn try_catch_does_not_catch_syntax_error() {
+    let e = err("try:\n    let room = 51c;\ncatch error:\n    output(error);\n");
+    assert!(
+        e.message.contains("number")
+            || e.message.contains("identifier")
+            || e.message.contains("name")
+            || e.message.contains("letter")
+    );
+}
+
+#[test]
+fn function_values_can_be_passed() {
+    let out = run("func double(value):\n    return value * 2;\n\nfunc apply(fn, value):\n    return fn(value);\n\nlet operation = double;\noutput.nl(apply(operation, 4));\n");
+    assert_eq!(out, "8\n");
+}
+
+#[test]
+fn module_import_exports_function() {
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("turtly-module-{}", std::process::id()));
+    let lib = dir.join("lib");
+    fs::create_dir_all(&lib).unwrap();
+    fs::write(
+        lib.join("math.trtl"),
+        "export func double(value):\n    return value * 2;\n",
+    )
+    .unwrap();
+    let main = dir.join("main.trtl");
+    fs::write(&main, "import \"lib/math.trtl\";\noutput.nl(double(4));\n").unwrap();
+    let program = turtly::compiler::compile_file(&main).unwrap();
+    let mut host = turtly::InMemoryHost::new();
+    let mut vm = turtly::Vm::new(program, &mut host, turtly::RunConfig::default());
+    vm.run().unwrap();
+    assert_eq!(host.stdout().trim(), "8");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn module_missing_import_is_a_compile_error() {
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("turtly-missing-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let main = dir.join("main.trtl");
+    fs::write(&main, "import \"missing.trtl\";\n").unwrap();
+    let error = turtly::compiler::compile_file(&main).unwrap_err();
+    assert!(
+        error.message.contains("couldn\u{2019}t find module")
+            || error.message.contains("I couldn't find module")
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn module_missing_export_is_a_compile_error() {
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("turtly-no-export-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let lib = dir.join("lib.trtl");
+    fs::write(&lib, "func hidden(value):\n    return value;\n").unwrap();
+    let main = dir.join("main.trtl");
+    fs::write(&main, "import \"lib.trtl\";\noutput.nl(hidden(1));\n").unwrap();
+    let error = turtly::compiler::compile_file(&main).unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("I don't know a function called `hidden`")
+            || error.message.contains("don't know a function`hidden`")
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn module_cycle_is_a_compile_error() {
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("turtly-cycle-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let a = dir.join("a.trtl");
+    let b = dir.join("b.trtl");
+    fs::write(&a, "import \"b.trtl\";\n").unwrap();
+    fs::write(&b, "import \"a.trtl\";\n").unwrap();
+    let error = turtly::compiler::compile_file(&a).unwrap_err();
+    assert!(
+        error.message.contains("Circular or repeated module import")
+            || error.message.contains("Circular")
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn top_level_function_values_work_in_dictionary() {
+    let out = run("func double(value):\n    return value * 2;\n\nlet functions = [double];\nlet operation = functions[1];\noutput.nl(operation(4));\n");
+    assert_eq!(out, "8\n");
+}
+
+#[test]
 fn suppress_does_not_hide_syntax_errors() {
     let e = err("suppress:\n    let room = 51c;\n");
     assert!(e.message.contains("valid number"));

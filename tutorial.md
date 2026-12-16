@@ -37,8 +37,9 @@ are in [documentation.md](documentation.md).
 11. [Matching choices](#11-matching-choices)
 12. [Handling mistakes](#12-handling-mistakes)
 13. [Paths and files](#13-paths-and-files)
-14. [A complete program](#14-a-complete-program)
-15. [Where to go next](#15-where-to-go-next)
+14. [Modules](#14-modules)
+15. [A complete program](#15-a-complete-program)
+16. [Where to go next](#16-where-to-go-next)
 
 ## 1. Your first program
 
@@ -557,8 +558,20 @@ output.nl(score);
 ```
 
 Functions are declared at the top level, and they can be called before their
-declaration. Turtly does not yet have first-class functions, so you cannot store
-a function in a variable or pass one to another function.
+declaration. Top-level functions are first-class values: assign a function to a
+variable, store it in a dictionary, pass it to another function, or call it
+through the variable:
+
+```turtly
+func double(value):
+    return value * 2;
+
+let operation = double;
+output.nl(operation(4));
+```
+
+Named arguments are not supported when calling a function value. Nested
+functions and captured variables are not implemented yet.
 
 **Try it.** Write a function that takes minutes and returns a sentence with the
 hours and minutes. For example, 135 minutes is 2 hours and 15 minutes.
@@ -641,7 +654,21 @@ output.nl("The program continues.");
 ```
 
 The failing statement is abandoned, and the next statement in the block runs.
-The error is hidden by default. Run with `--show-suppressed` to see it:
+For a catchable runtime or host failure that you want to inspect, use `try/catch`:
+
+```turtly
+try:
+    output.nl(10 / 0);
+catch error:
+    output.nl(error["message"]);
+    output.nl(error["line"]);
+```
+
+The catch name is a dictionary with `message`, `line`, `kind`, and `stack`.
+Execution resumes after the catch block. Lexer, parser, and unresolved-name
+compile errors cannot be caught.
+
+The error is hidden by default in `suppress`. Run with `--show-suppressed` to see it:
 
 ```sh
 turtly run program.trtl --show-suppressed
@@ -718,7 +745,28 @@ already have.
 **Try it.** Create a folder, write a short note, read it back, and move it to
 the trash. Then try reading a missing file and read the error message.
 
-## 14. A complete program
+## 14. Modules
+
+A program can import a source file and call its exported top-level functions.
+Paths in `import` statements are relative to the importing file:
+
+```text
+import "lib/math.trtl";
+output.nl(double(4));
+```
+
+The module exports only the functions it names:
+
+```text
+export func double(value):
+    return value * 2;
+```
+
+A module may be loaded once by canonical path. Missing modules, absolute import
+paths, repeated imports, and circular imports are compile errors. Module
+namespaces and package registries are not implemented yet.
+
+## 15. A complete program
 
 This quiz program combines variables, a keyed dictionary, a loop, input, a
 decision, text methods, and score keeping:
@@ -796,7 +844,7 @@ tar.gz, AppImage, deb, rpm, and AUR exports, icons, signing, and permissions.
 **Try it.** Turn the quiz into a two-player game. Ask each player the same
 questions, keep two scores, and print the winner.
 
-## 15. Where to go next
+## 16. Where to go next
 
 You now know enough Turtly to write useful console programs. Good next projects
 are a number-guessing game, a calculator, a todo list, a text adventure, or a

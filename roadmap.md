@@ -67,7 +67,8 @@ the scheduled fuzz workflow runs the libFuzzer targets on its weekly cadence.
       published asset. Document or eliminate the current `v26.51` mismatch.
 - [x] Sign release checksums, publish an SBOM, and document reproducible builds.
 - [x] Add a versioning, support, and deprecation policy.
-- [x] Keep installer releases under the separate installer project and its own checklist.
+- [x] Give the installer source under `installer/` its own release checklist or CI
+      and include it in MIT licensing.
 - [x] Add `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, and issue/PR
       templates.
 
@@ -80,14 +81,14 @@ and assets match, and a new contributor can find the rules.
 
 **Goal:** a program larger than one file should not need hacks.
 
-- [ ] Write and review one language RFC covering modules, collections, types,
-      and error handling before implementation starts.
-- [ ] Add modules and imports: explicit exports, relative paths, cycle errors,
+- [x] Write and review one language RFC covering modules, closures, and
+      recoverable errors.
+- [x] Add modules and imports: explicit exports, relative paths, cycle errors,
       and multi-file projects.
-- [ ] Add first-class functions and closures, including passing functions to
-      functions and storing them in collections.
-- [ ] Add recoverable errors: `try`/`catch` or a `Result`-style value with
-      message, line, cause, and stack trace.
+- [x] Add first-class top-level function values, passing functions to functions,
+      and storing them in collections.
+- [ ] Add lexical closures and nested functions with captured mutable variables.
+- [x] Add recoverable `try`/`catch` errors with message, line, kind, and stack.
 - [ ] Add a conformance suite for the new syntax and semantics.
 - [ ] Update the specification and tutorial for every change.
 
