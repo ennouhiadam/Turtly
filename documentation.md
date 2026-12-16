@@ -204,11 +204,8 @@ VSCodium users can search for Turtly in the Extensions view. The installer also
 works without a registry listing by installing the release VSIX. Publishing an
 update requires the VSIX built by `editors/vscode/build_vsix.py`; see
 [editors/vscode/readme.md](editors/vscode/readme.md#publish-to-open-vsx) for the
-commands. The `ennouhiadam` namespace currently has contributor rights, so the
-listing shows Open VSX's unverified-publisher warning; request ownership with
-the namespace issue template at
-[EclipseFdn/open-vsx.org](https://github.com/EclipseFdn/open-vsx.org/issues)
-to remove the warning. The extension README documents the file icon
+commands. The `ennouhiadam` namespace is verified, so the listing does not show
+Open VSX's unverified-publisher warning. The extension README documents the file icon
 theme. `tests/vscode.rs` runs the grammar test over every example and builds a
 VSIX when Python is available.
 
