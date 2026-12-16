@@ -33,7 +33,7 @@ packaging was fixed in `c2458e4` and the release assets, manifest, and
 `SHA256SUMS` were refreshed on the existing release without moving the tag.
 The published files and checksums match each other, but the refreshed VSIX was
 built from `c2458e4`, not from `2dd3876`. This mismatch is documented in
-[limitations.md](limitations.md) and is not repeated from 26.51.1 onward.
+[limitations.md](limitations.md) and is not repeated from 26.51.2 onward.
 Consumers verifying 26.51 should use the published `SHA256SUMS` and note the
 provenance exception.
 
@@ -74,8 +74,8 @@ The installer verifies runtime and VSIX checksums before installing.
 release time:
 
 ```sh
-python3 tools/sbom.py --version 26.51.1 --extension 0.2.0 --commit <sha> \
-  --toolchain "rustc <version>" --out turtly-26.51.1.sbom.cdx.json
+python3 tools/sbom.py --version 26.51.2 --extension 0.2.0 --commit <sha> \
+  --toolchain "rustc <version>" --out turtly-26.51.2.sbom.cdx.json
 ```
 
 The runtime crate has no third-party dependencies, so the SBOM lists an empty
@@ -115,7 +115,7 @@ cosign verify-blob \
 
 The signature proves the checksum list was produced by the release workflow;
 the hashes prove which artifacts match it. The workflow fails if signing fails,
-so an unsigned release is not published from 26.51.1 onward. If Cosign or its
+so an unsigned release is not published from 26.51.2 onward. If Cosign or its
 public transparency log is unavailable, fix the workflow and retry rather than
 skipping signing.
 
@@ -132,7 +132,7 @@ timestamp when comparing SBOMs.
 To rebuild the Linux x86_64 binary locally and compare:
 
 ```sh
-git checkout v26.51.1
+git checkout v26.51.2
 rustc --version
 cargo build --release
 sha256sum target/release/turtly
@@ -156,7 +156,7 @@ To reproduce the VSIX and SBOM:
 ```sh
 python3 editors/vscode/build_vsix.py --out /tmp/turtly.vsix
 sha256sum /tmp/turtly.vsix
-SOURCE_DATE_EPOCH=0 python3 tools/sbom.py --version 26.51.1 \
+SOURCE_DATE_EPOCH=0 python3 tools/sbom.py --version 26.51.2 \
   --extension 0.2.0 --commit <tag commit> --toolchain "rustc <version>" \
   --out /tmp/turtly.sbom.cdx.json
 ```

@@ -25,7 +25,7 @@ fn sbom_records_release_metadata() {
         .arg("tools/sbom.py")
         .args([
             "--version",
-            "26.51.1",
+            "26.51.2",
             "--extension",
             "0.2.0",
             "--commit",
@@ -54,7 +54,7 @@ assert data["bomFormat"] == "CycloneDX"
 assert data["specVersion"] == "1.5"
 assert data["components"] == []
 component = data["metadata"]["component"]
-assert component["version"] == "26.51.1"
+assert component["version"] == "26.51.2"
 properties = {item["name"]: item["value"] for item in component["properties"]}
 assert properties["source_commit"] == "testcommit"
 assert properties["extension_version"] == "0.2.0"

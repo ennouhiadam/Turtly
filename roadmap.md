@@ -49,7 +49,7 @@ mean “a general-purpose replacement for Python or JavaScript.”
 
 **Goal:** make the current release safe to recommend. No new language features.
 
-Completed in 26.51.1. The deterministic robustness suite runs on every CI build;
+Completed in 26.51.2. The deterministic robustness suite runs on every CI build;
 the scheduled fuzz workflow runs the libFuzzer targets on its weekly cadence.
 
 - [x] Fix the self-referential dictionary crash:
@@ -102,10 +102,10 @@ around, and recover from errors without restarting the process.
 **Goal:** ordinary programs should not need hand-written helpers for everyday
 data.
 
-- [ ] Decide the collection model. Recommended: add a real ordered `list` type
-      and keep `dict` for keyed data, with a migration path for 26.x programs.
-- [ ] Add records and enums with exhaustive pattern matching. Keep classes and
-      inheritance out unless the RFC proves they are needed.
+- [x] Decide the collection model: add a real ordered `list` type and keep
+      `dict` for keyed data, with 26.x dictionary compatibility.
+- [x] Add records and enums with pattern matching. Classes and inheritance remain
+      out of scope.
 - [ ] Expand the text library: indexing, slicing, `split`, `join`, `trim`,
       `replace`, `starts_with`, `ends_with`, and formatting/interpolation.
 - [ ] Expand the collection library: `sort`, `map`, `filter`, `reduce`, `sum`,

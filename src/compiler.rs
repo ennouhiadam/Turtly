@@ -41,6 +41,8 @@ struct Compiler {
     global_names: Vec<String>,
     functions: Vec<FnDecl>,
     function_indices: HashMap<String, u32>,
+    record_fields: HashMap<String, Vec<String>>,
+    enum_cases: HashMap<String, Vec<String>>,
 
     code: Vec<Op>,
     lines: Vec<u32>,
@@ -216,6 +218,8 @@ impl Compiler {
             global_names: Vec::new(),
             functions: Vec::new(),
             function_indices: HashMap::new(),
+            record_fields: HashMap::new(),
+            enum_cases: HashMap::new(),
             code: Vec::new(),
             lines: Vec::new(),
             exceptions: Vec::new(),
@@ -361,7 +365,9 @@ impl Compiler {
                     self.ensure_global_var(name);
                 }
             }
-            StmtKind::DictDecl { name, .. } | StmtKind::KeyedDictDecl { name, .. } => {
+            StmtKind::DictDecl { name, .. }
+            | StmtKind::KeyedDictDecl { name, .. }
+            | StmtKind::ListDecl { name, .. } => {
                 if top_level {
                     self.ensure_global_var(name);
                 }
@@ -405,6 +411,17 @@ impl Compiler {
                     for s in &case.body {
                         self.scan_top_level_stmt(s, top_level, false)?;
                     }
+                }
+            }
+            StmtKind::RecordDecl { name, fields } => {
+                if top_level {
+                    self.ensure_global_var(name);
+                    self.record_fields.insert(name.clone(), fields.clone());
+                }
+            }
+            StmtKind::EnumDecl { name, cases } => {
+                if top_level {
+                    self.enum_cases.insert(name.clone(), cases.clone());
                 }
             }
             StmtKind::Export { declaration } => {
@@ -613,6 +630,15 @@ impl Compiler {
                 self.emit(Op::MakeDict(items.len() as u16), stmt.line);
                 self.emit_store(target, stmt.line);
             }
+            StmtKind::ListDecl { name, items } => {
+                self.check_plain_declaration(name, stmt.line)?;
+                let target = self.declaration_target(name, stmt.line)?;
+                for item in items {
+                    self.compile_expr(item, protected)?;
+                }
+                self.emit(Op::MakeList(items.len() as u16), stmt.line);
+                self.emit_store(target, stmt.line);
+            }
             StmtKind::KeyedDictDecl { name, entries } => {
                 self.check_plain_declaration(name, stmt.line)?;
                 let target = self.declaration_target(name, stmt.line)?;
@@ -716,8 +742,25 @@ impl Compiler {
                     let mut matched_jumps = Vec::new();
                     for pattern in &case.patterns {
                         self.emit(Op::LoadLocal(subject_slot), case.line);
-                        let constant = self.add_constant(pattern_constant(pattern));
-                        self.emit(Op::Const(constant), case.line);
+                        if let Pattern::Enum {
+                            name,
+                            case: pattern_case,
+                        } = pattern
+                        {
+                            let name_constant = self.add_constant(Constant::Text(name.clone()));
+                            let case_constant =
+                                self.add_constant(Constant::Text(pattern_case.clone()));
+                            self.emit(
+                                Op::MakeEnum {
+                                    name: name_constant,
+                                    case: case_constant,
+                                },
+                                case.line,
+                            );
+                        } else {
+                            let constant = self.add_constant(pattern_constant(pattern));
+                            self.emit(Op::Const(constant), case.line);
+                        }
                         self.emit(Op::Eq, case.line);
                         matched_jumps.push(self.emit_jump(Op::JumpIfTrue(0), case.line));
                     }
@@ -852,6 +895,7 @@ impl Compiler {
                 let _ = catch_end;
             }
             StmtKind::Import { .. } => {}
+            StmtKind::RecordDecl { .. } | StmtKind::EnumDecl { .. } => {}
             StmtKind::Export { declaration } => {
                 self.compile_statement_inner(declaration, protected)?;
             }
@@ -1061,11 +1105,50 @@ impl Compiler {
                 self.compile_expr(index, protected)?;
                 self.emit(Op::IndexGet, expr.line);
             }
+            ExprKind::FieldGet { receiver, field } => {
+                if let ExprKind::Var(enum_name) = &receiver.kind {
+                    if let Some(cases) = self.enum_cases.get(enum_name).cloned() {
+                        if cases.iter().any(|case| case == field) {
+                            let name_constant =
+                                self.add_constant(Constant::Text(enum_name.clone()));
+                            let case_constant = self.add_constant(Constant::Text(field.clone()));
+                            self.emit(
+                                Op::MakeEnum {
+                                    name: name_constant,
+                                    case: case_constant,
+                                },
+                                expr.line,
+                            );
+                            return Ok(());
+                        }
+                    }
+                }
+                self.compile_expr(receiver, protected)?;
+                let constant = self.add_constant(Constant::Text(field.clone()));
+                self.emit(Op::FieldGet(constant), expr.line);
+            }
             ExprKind::MethodCall {
                 receiver,
                 method,
                 args,
             } => {
+                if let ExprKind::Var(enum_name) = &receiver.kind {
+                    if let Some(cases) = self.enum_cases.get(enum_name).cloned() {
+                        if cases.iter().any(|case| case == method) && args.is_empty() {
+                            let name_constant =
+                                self.add_constant(Constant::Text(enum_name.clone()));
+                            let case_constant = self.add_constant(Constant::Text(method.clone()));
+                            self.emit(
+                                Op::MakeEnum {
+                                    name: name_constant,
+                                    case: case_constant,
+                                },
+                                expr.line,
+                            );
+                            return Ok(());
+                        }
+                    }
+                }
                 let Some(method_id) = Method::by_name(method) else {
                     let msg = format!(
                         "`{method}` isn't a value method. Use `len()`, `contains(...)`, `cap()`, `caps()`, `up()`, `low()`, `count(...)`, `find(...)`, a dictionary's `add(...)` and `remove(...)`, or a path's `file.create(...)`, `file.trash(...)`, `list()`, `write(...)`, and `read()`."
@@ -1154,6 +1237,34 @@ impl Compiler {
                     );
                     return Ok(());
                 }
+                if let Some(fields) = self.record_fields.get(name).cloned() {
+                    if args.len() != fields.len() {
+                        return Err(self.err(
+                            expr.line,
+                            format!(
+                                "Record `{name}` needs {} fields, but I found {} values.",
+                                fields.len(),
+                                args.len()
+                            ),
+                        ));
+                    }
+                    for (_field, arg) in fields.iter().zip(args) {
+                        self.compile_expr(&arg.value, protected)?;
+                    }
+                    let encoded = std::iter::once(name.clone())
+                        .chain(fields.iter().cloned())
+                        .collect::<Vec<_>>()
+                        .join("\u{1f}");
+                    let name_constant = self.add_constant(Constant::Text(encoded));
+                    self.emit(
+                        Op::MakeRecord {
+                            name: name_constant,
+                            fields: fields.len() as u16,
+                        },
+                        expr.line,
+                    );
+                    return Ok(());
+                }
                 if let Some(slot) = self.local_vars.get(name).copied() {
                     if args.iter().any(|arg| arg.name.is_some()) {
                         return Err(self.err(expr.line, "Calling a function value uses positional values only in this milestone."));
@@ -1181,6 +1292,34 @@ impl Compiler {
                     self.emit(
                         Op::CallValue {
                             argc: args.len() as u16,
+                        },
+                        expr.line,
+                    );
+                    return Ok(());
+                }
+                if let Some(fields) = self.record_fields.get(name).cloned() {
+                    if args.len() != fields.len() {
+                        return Err(self.err(
+                            expr.line,
+                            format!(
+                                "Record `{name}` needs {} fields, but I found {} values.",
+                                fields.len(),
+                                args.len()
+                            ),
+                        ));
+                    }
+                    for (_field, arg) in fields.iter().zip(args) {
+                        self.compile_expr(&arg.value, protected)?;
+                    }
+                    let encoded = std::iter::once(name.clone())
+                        .chain(fields.iter().cloned())
+                        .collect::<Vec<_>>()
+                        .join("\u{1f}");
+                    let name_constant = self.add_constant(Constant::Text(encoded));
+                    self.emit(
+                        Op::MakeRecord {
+                            name: name_constant,
+                            fields: fields.len() as u16,
                         },
                         expr.line,
                     );
@@ -1461,6 +1600,7 @@ impl Compiler {
             ) => 1 - (*argc as isize),
             Some(Op::Return) => -1,
             Some(Op::MakeDict(count)) => 1 - (*count as isize),
+            Some(Op::MakeList(count)) => 1 - (*count as isize),
             Some(Op::MakeKeyedDict(count)) => 1 - 2 * (*count as isize),
             Some(Op::IndexSet) => -3,
             _ => 0,
@@ -1924,7 +2064,9 @@ fn collect_local_names(
                     allocate_named(locals, slot_count, name);
                 }
             }
-            StmtKind::DictDecl { name, .. } | StmtKind::KeyedDictDecl { name, .. } => {
+            StmtKind::DictDecl { name, .. }
+            | StmtKind::KeyedDictDecl { name, .. }
+            | StmtKind::ListDecl { name, .. } => {
                 if !declared_globals.contains(name) {
                     allocate_named(locals, slot_count, name);
                 }
@@ -1990,6 +2132,7 @@ fn pattern_constant(pattern: &Pattern) -> Constant {
         Pattern::Bool(value) => Constant::Bool(*value),
         Pattern::Number(value) => Constant::Number(*value),
         Pattern::Text(value) => Constant::Text(value.clone()),
+        Pattern::Enum { name, case } => Constant::Text(format!("{}.{}", name, case)),
     }
 }
 

@@ -32,6 +32,13 @@ pub enum Builtin {
     Round,
     Random,
     Sleep,
+    Sin,
+    Cos,
+    Tan,
+    Log,
+    Exp,
+    Clamp,
+    Now,
 }
 
 impl Builtin {
@@ -54,6 +61,13 @@ impl Builtin {
             Builtin::Min => "min",
             Builtin::Max => "max",
             Builtin::Sleep => "sleep",
+            Builtin::Sin => "sin",
+            Builtin::Cos => "cos",
+            Builtin::Tan => "tan",
+            Builtin::Log => "log",
+            Builtin::Exp => "exp",
+            Builtin::Clamp => "clamp",
+            Builtin::Now => "now",
             Builtin::Range => "range",
             Builtin::Round => "round",
             Builtin::Random => "random",
@@ -78,7 +92,14 @@ impl Builtin {
             | Builtin::Round => (1, 1),
             Builtin::Min | Builtin::Max | Builtin::Range => (2, 2),
             Builtin::Random => (1, 2),
-            Builtin::Sleep => (1, 1),
+            Builtin::Sleep
+            | Builtin::Sin
+            | Builtin::Cos
+            | Builtin::Tan
+            | Builtin::Log
+            | Builtin::Exp => (1, 1),
+            Builtin::Clamp => (3, 3),
+            Builtin::Now => (0, 0),
         }
     }
 }
@@ -105,6 +126,13 @@ pub fn builtin_by_name(name: &str) -> Option<Builtin> {
         "round" => Builtin::Round,
         "random" => Builtin::Random,
         "sleep" => Builtin::Sleep,
+        "sin" => Builtin::Sin,
+        "cos" => Builtin::Cos,
+        "tan" => Builtin::Tan,
+        "log" => Builtin::Log,
+        "exp" => Builtin::Exp,
+        "clamp" => Builtin::Clamp,
+        "now" => Builtin::Now,
         _ => return None,
     })
 }
@@ -126,6 +154,22 @@ pub enum Method {
     List,
     Write,
     Read,
+    ListInsert,
+    ListPop,
+    ListSort,
+    ListMap,
+    ListFilter,
+    ListReduce,
+    ListSum,
+    ListKeys,
+    ListValues,
+    ListEnumerate,
+    Split,
+    Join,
+    Trim,
+    Replace,
+    StartsWith,
+    EndsWith,
 }
 
 impl Method {
@@ -146,6 +190,22 @@ impl Method {
             Method::List => "list",
             Method::Write => "write",
             Method::Read => "read",
+            Method::ListInsert => "insert",
+            Method::ListPop => "pop",
+            Method::ListSort => "sort",
+            Method::ListMap => "map",
+            Method::ListFilter => "filter",
+            Method::ListReduce => "reduce",
+            Method::ListSum => "sum",
+            Method::ListKeys => "keys",
+            Method::ListValues => "values",
+            Method::ListEnumerate => "enumerate",
+            Method::Split => "split",
+            Method::Join => "join",
+            Method::Trim => "trim",
+            Method::Replace => "replace",
+            Method::StartsWith => "starts_with",
+            Method::EndsWith => "ends_with",
         }
     }
 
@@ -166,6 +226,22 @@ impl Method {
             "list" => Method::List,
             "write" => Method::Write,
             "read" => Method::Read,
+            "insert" => Method::ListInsert,
+            "pop" => Method::ListPop,
+            "sort" => Method::ListSort,
+            "map" => Method::ListMap,
+            "filter" => Method::ListFilter,
+            "reduce" => Method::ListReduce,
+            "sum" => Method::ListSum,
+            "keys" => Method::ListKeys,
+            "values" => Method::ListValues,
+            "enumerate" => Method::ListEnumerate,
+            "split" => Method::Split,
+            "join" => Method::Join,
+            "trim" => Method::Trim,
+            "replace" => Method::Replace,
+            "starts_with" => Method::StartsWith,
+            "ends_with" => Method::EndsWith,
             _ => return None,
         })
     }
@@ -173,7 +249,23 @@ impl Method {
     pub fn arity(self) -> (usize, usize) {
         match self {
             Method::Len | Method::Cap | Method::Caps | Method::Up | Method::Low => (0, 0),
-            Method::List | Method::Read => (0, 0),
+            Method::List
+            | Method::Read
+            | Method::ListPop
+            | Method::ListSort
+            | Method::ListKeys
+            | Method::ListValues
+            | Method::ListEnumerate
+            | Method::ListSum => (0, 0),
+            Method::ListInsert => (2, 2),
+            Method::ListMap
+            | Method::ListFilter
+            | Method::ListReduce
+            | Method::Split
+            | Method::StartsWith
+            | Method::EndsWith => (1, 1),
+            Method::Replace => (2, 2),
+            Method::Join | Method::Trim => (0, 1),
             Method::FileCreate => (1, 2),
             Method::Contains
             | Method::Count
@@ -297,10 +389,20 @@ pub enum Op {
     Halt,
 
     MakeDict(u16),
+    MakeList(u16),
+    MakeRecord {
+        name: u32,
+        fields: u16,
+    },
+    MakeEnum {
+        name: u32,
+        case: u32,
+    },
     MakeKeyedDict(u16),
     Freeze,
     ToPath,
     IndexGet,
+    FieldGet(u32),
     IndexSet,
 
     MakeIter(u32),

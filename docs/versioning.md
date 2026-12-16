@@ -11,8 +11,8 @@ The desktop installer follows its own release checklist in
 Turtly releases use `26.MINOR.PATCH` during 2026:
 
 - `26.51.0` displays as `turtly 26.51` because a trailing `.0` patch is omitted
-  by `--version`. The current release is `26.51.1`, which displays as
-  `turtly 26.51.1`.
+  by `--version`. The current release is `26.51.2`, which displays as
+  `turtly 26.51.2`.
 - The minor number increases for milestone releases and may include new
   language features or documented breaking changes.
 - The patch number increases for bug, crash, security, packaging, tooling, and
@@ -55,8 +55,8 @@ policy below. Any change to this promise will be documented before release.
 
 | Release line | Status | Fixes |
 | --- | --- | --- |
-| 26.51.1 (current) | Supported | Security fixes, critical regressions, documentation corrections |
-| 26.51.0 / 26.51 | Superseded by 26.51.1 | Upgrade to 26.51.1 |
+| 26.51.2 (current) | Supported | Security fixes, critical regressions, documentation corrections |
+| 26.51.0 / 26.51 | Superseded by 26.51.2 | Upgrade to 26.51.2 |
 | 26.50 and earlier | Unsupported | No fixes |
 
 - Only the newest patch of a supported minor line is supported.
@@ -66,7 +66,7 @@ policy below. Any change to this promise will be documented before release.
 - Editor extension support covers the newest published 0.2.x release on Visual
   Studio Code and VSCodium 1.80 or newer. Older extension versions are
   superseded and receive no fixes.
-- Supported platforms for 26.51.1 are Linux x86_64 (glibc 2.35 or newer),
+- Supported platforms for 26.51.2 are Linux x86_64 (glibc 2.35 or newer),
   Windows x86_64, macOS arm64, and macOS x86_64. Other targets are unsupported
   and may fail to install or update.
 - The desktop installer is supported separately from the

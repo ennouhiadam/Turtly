@@ -521,6 +521,44 @@ fn function_values_can_be_passed() {
 }
 
 #[test]
+fn list_values_support_index_mutation_and_iteration() {
+    let out = run("list values = [3, 1, 2];\noutput.nl(values[1]);\nvalues.add(4);\nvalues.insert(2, 9);\noutput.nl(values.remove(1));\noutput.nl(values.pop());\noutput.nl(values);\nlet seen = 0;\nfor value in values:\n    seen += value;\noutput.nl(seen);\n");
+    assert_eq!(out, "3\n3\n4\n[9, 1, 2]\n12\n");
+}
+
+#[test]
+fn list_sort_and_sum_work() {
+    let out = run(
+        "list values = [3, 1, 2];\nvalues.sort();\noutput.nl(values);\noutput.nl(values.sum());\n",
+    );
+    assert_eq!(out, "[1, 2, 3]\n6\n");
+}
+
+#[test]
+fn numeric_standard_library_works() {
+    let out = run("output.nl(sin(0));\noutput.nl(cos(0));\noutput.nl(exp(0));\noutput.nl(log(1));\noutput.nl(clamp(7, 1, 5));\n");
+    assert_eq!(out, "0\n1\n1\n0\n5\n");
+}
+
+#[test]
+fn record_and_enum_values_work() {
+    let out = run("record User:\n    name\n    age\n\nlet user = User(\"Adam\", 42);\noutput.nl(user.name);\noutput.nl(user.age);\n\nenum Result:\n    ok\n    error\n\nlet answer = Result.ok;\nmatch answer:\n    case Result.ok:\n        output.nl(\"ok\");\n    case Result.error:\n        output.nl(\"error\");\n");
+    assert_eq!(out, "Adam\n42\nok\n");
+}
+
+#[test]
+fn text_library_methods_work() {
+    let out = run("let text = \"  Adam, Eve  \";\noutput.nl(text.trim());\noutput.nl(text.trim().replace(\"Adam\", \"Turtly\"));\noutput.nl(text.trim().starts_with(\"Adam\"));\noutput.nl(text.trim().ends_with(\"Eve\"));\noutput.nl(text.trim().split(\", \").join(\"|\"));\n");
+    assert_eq!(out, "Adam, Eve\nTurtly, Eve\ntrue\ntrue\nAdam|Eve\n");
+}
+
+#[test]
+fn keyed_dict_remains_distinct_from_list() {
+    let out = run("dict settings = [\"name\": \"Turtly\"];\nlist values = [1, 2];\noutput.nl(settings[\"name\"]);\noutput.nl(values.len());\n");
+    assert_eq!(out, "Turtly\n2\n");
+}
+
+#[test]
 fn module_import_exports_function() {
     use std::fs;
     let dir = std::env::temp_dir().join(format!("turtly-module-{}", std::process::id()));

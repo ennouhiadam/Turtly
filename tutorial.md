@@ -32,14 +32,15 @@ are in [documentation.md](documentation.md).
 6. [Repeating work](#6-repeating-work)
 7. [Lists with dictionaries](#7-lists-with-dictionaries)
 8. [Named data with keyed dictionaries](#8-named-data-with-keyed-dictionaries)
-9. [Functions](#9-functions)
-10. [Reading input](#10-reading-input)
-11. [Matching choices](#11-matching-choices)
-12. [Handling mistakes](#12-handling-mistakes)
-13. [Paths and files](#13-paths-and-files)
-14. [Modules](#14-modules)
-15. [A complete program](#15-a-complete-program)
-16. [Where to go next](#16-where-to-go-next)
+9. [Lists, records, and enums](#9-lists-records-and-enums)
+10. [Functions](#10-functions)
+11. [Reading input](#11-reading-input)
+12. [Matching choices](#12-matching-choices)
+13. [Handling mistakes](#13-handling-mistakes)
+14. [Paths and files](#14-paths-and-files)
+15. [Modules](#15-modules)
+16. [A complete program](#16-a-complete-program)
+17. [Where to go next](#17-where-to-go-next)
 
 ## 1. Your first program
 
@@ -500,7 +501,39 @@ keys and values, even if the entries were written in a different order.
 **Try it.** Build a phone book with three names and numbers. Add one entry,
 update one entry, and print each name with its number.
 
-## 9. Functions
+## 9. Lists, records, and enums
+
+Use `list` for ordered mutable values:
+
+```turtly
+list scores = [10, 20, 30];
+scores.add(40);
+output.nl(scores[1]);
+output.nl(scores.len());
+```
+
+Use `record` for named fields:
+
+```turtly
+record User:
+    name
+    age
+
+let user = User("Adam", 42);
+output.nl(user.name);
+```
+
+Use `enum` for named alternatives:
+
+```text
+enum Result:
+    ok
+    error
+```
+
+A keyed dictionary still uses `dict` and `"key": value` pairs.
+
+## 10. Functions
 
 A **function** packages a piece of work under a name. Declare it with `func`,
 then call it by name:
@@ -576,7 +609,7 @@ functions and captured variables are not implemented yet.
 **Try it.** Write a function that takes minutes and returns a sentence with the
 hours and minutes. For example, 135 minutes is 2 hours and 15 minutes.
 
-## 10. Reading input
+## 11. Reading input
 
 `input` writes an optional prompt, reads one line from the user, and returns it
 as text:
@@ -605,7 +638,7 @@ An exported app can also be denied input permission.
 **Try it.** Ask for a first name and a last name, then print the full name in
 uppercase. Remember that each `input` call reads one line.
 
-## 11. Matching choices
+## 12. Matching choices
 
 `match` compares one value with a series of cases. It is a clean alternative to
 a long `if`/`elif` chain:
@@ -631,7 +664,7 @@ happens.
 **Try it.** Make a menu with cases for `help`, `about`, and `quit`. Print a
 different message for each, and a fallback for anything else.
 
-## 12. Handling mistakes
+## 13. Handling mistakes
 
 Turtly reports problems with a friendly `Oops!` message. A compile error means
 the program cannot start. A runtime error means a statement failed while the
@@ -697,7 +730,7 @@ the cause when you can.
 **Try it.** Write a function that reads a dictionary key and returns a fallback
 when the key is missing. Test it with a key that exists and one that does not.
 
-## 13. Paths and files
+## 14. Paths and files
 
 A `path` value is text that has been prepared for the filesystem. Backslashes
 become forward slashes, and repeated slashes collapse:
@@ -745,7 +778,7 @@ already have.
 **Try it.** Create a folder, write a short note, read it back, and move it to
 the trash. Then try reading a missing file and read the error message.
 
-## 14. Modules
+## 15. Modules
 
 A program can import a source file and call its exported top-level functions.
 Paths in `import` statements are relative to the importing file:
@@ -766,7 +799,7 @@ A module may be loaded once by canonical path. Missing modules, absolute import
 paths, repeated imports, and circular imports are compile errors. Module
 namespaces and package registries are not implemented yet.
 
-## 15. A complete program
+## 16. A complete program
 
 This quiz program combines variables, a keyed dictionary, a loop, input, a
 decision, text methods, and score keeping:
@@ -844,7 +877,7 @@ tar.gz, AppImage, deb, rpm, and AUR exports, icons, signing, and permissions.
 **Try it.** Turn the quiz into a two-player game. Ask each player the same
 questions, keep two scores, and print the winner.
 
-## 16. Where to go next
+## 17. Where to go next
 
 You now know enough Turtly to write useful console programs. Good next projects
 are a number-guessing game, a calculator, a todo list, a text adventure, or a
@@ -857,14 +890,14 @@ Keep these references nearby:
   editor support, exports, the release manifest, and the Rust API.
 - [examples](examples) contains complete programs you can run and change.
 - [roadmap.md](roadmap.md) shows what is planned next.
-- [docs/limitations.md](docs/limitations.md) lists what 26.51.1 does not do.
+- [docs/limitations.md](docs/limitations.md) lists what 26.51.2 does not do.
 
 The editor extension for VS Code and VSCodium adds syntax highlighting,
 snippets, completion, hover help, signature help, diagnostics, navigation,
 rename, symbols, folding, and two quick fixes. Install it from Open VSX or from
 the VSIX attached to a release.
 
-Turtly 26.51.1 is a console language. The windowed app layer is a design preview
+Turtly 26.51.2 is a console language. The windowed app layer is a design preview
 for a later release, not part of this version. Programs are single files, and
 functions cannot yet be passed around as values. The
 [limitations page](docs/limitations.md) explains the full scope honestly.

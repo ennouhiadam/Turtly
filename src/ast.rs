@@ -89,6 +89,10 @@ pub enum ExprKind {
         base: Box<Expr>,
         index: Box<Expr>,
     },
+    FieldGet {
+        receiver: Box<Expr>,
+        field: String,
+    },
     MethodCall {
         receiver: Box<Expr>,
         method: String,
@@ -145,6 +149,7 @@ pub struct MatchCase {
 #[derive(Debug, Clone)]
 pub enum Pattern {
     Wildcard,
+    Enum { name: String, case: String },
     Null,
     Bool(bool),
     Number(Number),
@@ -175,6 +180,10 @@ pub enum StmtKind {
         value: Expr,
     },
     DictDecl {
+        name: String,
+        items: Vec<Expr>,
+    },
+    ListDecl {
         name: String,
         items: Vec<Expr>,
     },
@@ -235,6 +244,14 @@ pub enum StmtKind {
     },
     Export {
         declaration: Box<Stmt>,
+    },
+    RecordDecl {
+        name: String,
+        fields: Vec<String>,
+    },
+    EnumDecl {
+        name: String,
+        cases: Vec<String>,
     },
     Expr(Expr),
 }

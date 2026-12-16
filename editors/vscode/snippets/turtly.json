@@ -227,5 +227,31 @@
       "export func $1($2):",
       "    return $3;"
     ]
+  },
+  "list": {
+    "prefix": "list",
+    "scope": "source.turtly",
+    "description": "Ordered mutable list",
+    "body": [
+      "list $1 = [$2];"
+    ]
+  },
+  "record": {
+    "prefix": "record",
+    "scope": "source.turtly",
+    "description": "Named record fields",
+    "body": [
+      "record $1:",
+      "    $2"
+    ]
+  },
+  "enum": {
+    "prefix": "enum",
+    "scope": "source.turtly",
+    "description": "Named enum cases",
+    "body": [
+      "enum $1:",
+      "    $2"
+    ]
   }
 }

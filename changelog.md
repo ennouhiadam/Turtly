@@ -1,5 +1,24 @@
 # Changelog
 
+## 26.51.2 — Phase 2 data and standard library
+
+### Added
+
+- Real `list` values with 1-based indexing, mutation, iteration, `add`, `insert`,
+  `remove`, `pop`, `sort`, `sum`, and keyed-dictionary compatibility.
+- `record` and `enum` declarations, constructors, enum values, field access, and
+  enum `match` patterns.
+- Text methods for `split`, `join`, `trim`, `replace`, `starts_with`, and
+  `ends_with`.
+- Numeric functions `sin`, `cos`, `tan`, `log`, `exp`, `clamp`, and `now`.
+
+### Remaining
+
+- Text indexing/slicing and formatting interpolation.
+- List `map`, `filter`, and `reduce` after closure capture frames are complete.
+- Date/time values, program arguments, environment access, and filesystem
+  append/mkdir/rename/copy/delete/metadata operations.
+
 ## Next — Phase 1 language foundation
 
 ### Implemented

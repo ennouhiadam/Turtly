@@ -9,7 +9,7 @@
 <p>
   <a href="https://github.com/ennouhiadam/Turtly/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/ennouhiadam/Turtly/ci.yml?branch=main&amp;label=CI&amp;logo=github"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green.svg"></a>
-  <a href="https://github.com/ennouhiadam/Turtly/releases"><img alt="Version 26.51.1" src="https://img.shields.io/badge/version-26.51.1-blue.svg"></a>
+  <a href="https://github.com/ennouhiadam/Turtly/releases"><img alt="Version 26.51.2" src="https://img.shields.io/badge/version-26.51.2-blue.svg"></a>
   <a href="https://open-vsx.org/extension/ennouhiadam/turtly"><img alt="Open VSX" src="https://img.shields.io/badge/Open%20VSX-turtly-purple.svg"></a>
 </p>
 
@@ -28,7 +28,7 @@ Turtly is a small, indentation-based language written in Rust. It compiles
 `.trtl` source to bytecode and runs it on a stack VM. The same source can be
 exported as a standalone console app on Linux, macOS, and Windows.
 
-Version 26.51.1 is a console language and toolchain. The windowed app layer is
+Version 26.51.2 is a console language and toolchain. The windowed app layer is
 a design preview, not part of this release. The honest list of what is missing
 is in [docs/limitations.md](docs/limitations.md).
 

@@ -188,6 +188,25 @@ the historical `v26.51` provenance note are in
 in [docs/versioning.md](docs/versioning.md). Known limits are in
 [docs/limitations.md](docs/limitations.md).
 
+## Lists, records, and enums
+
+Use `list` for ordered mutable values, `record` for named fields, and `enum`
+for named alternatives:
+
+```text
+list scores = [10, 20, 30];
+record User:
+    name
+    age
+enum Result:
+    ok
+    error
+```
+
+Text methods include `split`, `join`, `trim`, `replace`, `starts_with`, and
+`ends_with`. Numeric built-ins include `sin`, `cos`, `tan`, `log`, `exp`,
+`clamp`, and `now`.
+
 ## Modules and first-class functions
 
 A file imports exported top-level functions from another source file:

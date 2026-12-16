@@ -169,6 +169,14 @@ impl Parser {
             TokenKind::Catch => Err(self.error("`catch` must follow a `try:` block.")),
             TokenKind::Import => self.parse_import(),
             TokenKind::Export => self.parse_export(allow_compound),
+            TokenKind::Record => {
+                self.require_compound(allow_compound)?;
+                self.parse_record()
+            }
+            TokenKind::Enum => {
+                self.require_compound(allow_compound)?;
+                self.parse_enum()
+            }
             TokenKind::Suppress => self.parse_suppress(allow_compound),
             _ => self.parse_simple_statement(),
         }
@@ -276,6 +284,63 @@ impl Parser {
         self.parse_func()
     }
 
+    fn parse_record(&mut self) -> Result<Stmt, Error> {
+        let line = self.line();
+        self.advance();
+        let name = self.expect_name("a record name")?;
+        self.expect(TokenKind::Colon, "`:` after the record name")?;
+        self.expect(
+            TokenKind::Newline,
+            "a new line after the record declaration",
+        )?;
+        self.expect(TokenKind::Indent, "an indented field block")?;
+        let mut fields = Vec::new();
+        loop {
+            self.skip_separators();
+            if self.eat(&TokenKind::Dedent) {
+                break;
+            }
+            let field = self.expect_name("a record field")?;
+            self.finish_simple()?;
+            if fields.contains(&field) {
+                return Err(self.error(format!(
+                    "The record field `{field}` appears more than once."
+                )));
+            }
+            fields.push(field);
+        }
+        if fields.is_empty() {
+            return Err(self.error("A record needs at least one field."));
+        }
+        Ok(Stmt::new(StmtKind::RecordDecl { name, fields }, line))
+    }
+
+    fn parse_enum(&mut self) -> Result<Stmt, Error> {
+        let line = self.line();
+        self.advance();
+        let name = self.expect_name("an enum name")?;
+        self.expect(TokenKind::Colon, "`:` after the enum name")?;
+        self.expect(TokenKind::Newline, "a new line after the enum declaration")?;
+        self.expect(TokenKind::Indent, "an indented case block")?;
+        let mut cases = Vec::new();
+        loop {
+            self.skip_separators();
+            if self.eat(&TokenKind::Dedent) {
+                break;
+            }
+            let case = self.expect_name("an enum case")?;
+            self.finish_simple()?;
+            if cases.contains(&case) {
+                return Err(self.error(format!("The enum case `{case}` appears more than once.")));
+            }
+            cases.push(case);
+        }
+        if cases.is_empty() {
+            return Err(self.error("An enum needs at least one case."));
+        }
+        Ok(Stmt::new(StmtKind::EnumDecl { name, cases }, line))
+    }
+
     fn parse_simple_statement(&mut self) -> Result<Stmt, Error> {
         if matches!(self.kind(), TokenKind::Ident(_))
             && matches!(
@@ -317,6 +382,9 @@ impl Parser {
 
             TokenKind::Dict if matches!(self.peek_kind(1), TokenKind::Ident(_)) => {
                 self.parse_dict()
+            }
+            TokenKind::List if matches!(self.peek_kind(1), TokenKind::Ident(_)) => {
+                self.parse_list()
             }
             TokenKind::Return => self.parse_return(),
             TokenKind::Break => {
@@ -415,6 +483,27 @@ impl Parser {
                 Ok(Stmt::new(StmtKind::KeyedDictDecl { name, entries }, line))
             }
             _ => Err(self.error("A dictionary's right side must be a `[ ]` literal.")),
+        }
+    }
+
+    fn parse_list(&mut self) -> Result<Stmt, Error> {
+        let line = self.line();
+        self.advance();
+        let name = self.expect_name("a list")?;
+        self.expect(TokenKind::Assign, "`=` after the list name")?;
+        if !matches!(self.kind(), TokenKind::LBracket) {
+            return Err(self.error(format!(
+                "A list's right side must be a `[ ]` literal, but I found {}.",
+                self.current().describe()
+            )));
+        }
+        let literal = self.parse_dict_literal()?;
+        match literal.kind {
+            ExprKind::List(items) => Ok(Stmt::new(StmtKind::ListDecl { name, items }, line)),
+            ExprKind::KeyedList(_) => {
+                Err(self.error("A list must contain positional values, not `key: value` pairs."))
+            }
+            _ => Err(self.error("A list's right side must be a `[ ]` literal.")),
         }
     }
 
@@ -718,6 +807,14 @@ impl Parser {
             TokenKind::Ident(name) if name == "_" => {
                 self.advance();
                 Ok(Pattern::Wildcard)
+            }
+            TokenKind::Ident(name) => {
+                self.advance();
+                if self.eat(&TokenKind::Dot) {
+                    let case = self.expect_name("an enum case")?;
+                    return Ok(Pattern::Enum { name, case });
+                }
+                Err(self.error(format!("A `case` value must be a number, text, boolean, enum case, or `_`, but I found `{name}`.")))
             }
             other => Err(self.error(format!(
                 "A `case` value must be a number, text, `true`, `false`, `null`, or `_`, but I found {}.",
@@ -1134,7 +1231,12 @@ impl Parser {
                 TokenKind::Dot => {
                     let line = self.line();
                     self.advance();
-                    let member = self.expect_name("a dotted name")?;
+                    let member = if matches!(self.kind(), TokenKind::List) {
+                        self.advance();
+                        "list".to_string()
+                    } else {
+                        self.expect_name("a dotted name")?
+                    };
                     let method = if member == "file" && self.check(&TokenKind::Dot) {
                         self.advance();
                         let action = self.expect_name("`create` or `trash` after `.file`")?;
@@ -1162,6 +1264,16 @@ impl Parser {
                             expr = self.parse_call("output.nl".to_string(), line)?;
                         }
                         _ => {
+                            if !self.check(&TokenKind::LParen) {
+                                expr = Expr::new(
+                                    ExprKind::FieldGet {
+                                        receiver: Box::new(expr),
+                                        field: method,
+                                    },
+                                    line,
+                                );
+                                continue;
+                            }
                             self.expect(TokenKind::LParen, "`(` after the method name")?;
                             let args = self.parse_call_args()?;
                             if args.iter().any(|arg| arg.name.is_some()) {

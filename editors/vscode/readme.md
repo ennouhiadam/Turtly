@@ -41,7 +41,7 @@ If your binary is somewhere else, set `turtly.executablePath`.
   diagnostics (default on).
 
 Diagnostics check the current editor buffer, including unsaved changes, with
-a short debounce. They use the 26.51.1 compiler and cover lexer, parser, and
+a short debounce. They use the 26.51.2 compiler and cover lexer, parser, and
 compiler errors; runtime failures appear when you run the program.
 
 To use the turtle file icons, run **Preferences: File Icon Theme** and choose

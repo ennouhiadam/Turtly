@@ -581,10 +581,10 @@ mod tests {
     #[test]
     fn ignores_extra_manifest_metadata() {
         let manifest = Manifest::parse(
-            "version=26.51.1\nextension=0.2.0\ncommit=abc123\nrelease=https://example.test/tag/v26.51.1\nlinux-x86_64.file=turtly\nlinux-x86_64.sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nvsix.file=turtly-0.2.0.vsix\nvsix.sha256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+            "version=26.51.2\nextension=0.2.0\ncommit=abc123\nrelease=https://example.test/tag/v26.51.2\nlinux-x86_64.file=turtly\nlinux-x86_64.sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nvsix.file=turtly-0.2.0.vsix\nvsix.sha256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
         )
         .unwrap();
-        assert_eq!(manifest.version, "26.51.1");
+        assert_eq!(manifest.version, "26.51.2");
         assert_eq!(manifest.vsix().unwrap().file, "turtly-0.2.0.vsix");
     }
 
@@ -597,7 +597,7 @@ mod tests {
     #[test]
     fn version_comparison_handles_release_suffixes() {
         assert!(is_newer("26.52", "26.51"));
-        assert!(is_newer("26.51.1", "26.51"));
+        assert!(is_newer("26.51.2", "26.51.1"));
         assert!(!is_newer("26.51", "26.51.0"));
         assert!(!is_newer("26.50", "26.51"));
         assert!(is_newer("v27", "26.99"));

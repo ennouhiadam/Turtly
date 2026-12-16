@@ -349,6 +349,8 @@ pub struct Closure {
     pub captures: Rc<RefCell<Vec<Value>>>,
 }
 
+pub type RecordFields = Rc<RefCell<Vec<(Rc<str>, Value)>>>;
+
 #[derive(Clone)]
 pub enum Value {
     Uninit,
@@ -359,6 +361,9 @@ pub enum Value {
     Path(Rc<str>),
     Dict(DictRef),
     Closure(Rc<Closure>),
+    List(Rc<RefCell<Vec<Value>>>),
+    Record { name: Rc<str>, fields: RecordFields },
+    Enum { name: Rc<str>, case: Rc<str> },
 
     Range { start: i64, stop: i64 },
 
@@ -367,9 +372,22 @@ pub enum Value {
 
 #[derive(Debug, Clone)]
 pub enum IterValue {
-    Range { next: Option<i64>, stop: i64 },
-    Dict { items: DictRef, index: usize },
-    Text { chars: Vec<char>, index: usize },
+    Range {
+        next: Option<i64>,
+        stop: i64,
+    },
+    Dict {
+        items: DictRef,
+        index: usize,
+    },
+    List {
+        items: Rc<RefCell<Vec<Value>>>,
+        index: usize,
+    },
+    Text {
+        chars: Vec<char>,
+        index: usize,
+    },
 }
 
 impl Value {
@@ -387,6 +405,28 @@ impl Value {
 
     pub fn keyed_dict(entries: Vec<(Value, Value)>) -> Self {
         Value::Dict(Rc::new(RefCell::new(Dictionary::keyed(entries))))
+    }
+
+    pub fn list(items: Vec<Value>) -> Self {
+        Value::List(Rc::new(RefCell::new(items)))
+    }
+
+    pub fn record(name: impl Into<String>, fields: Vec<(impl Into<String>, Value)>) -> Self {
+        let fields = fields
+            .into_iter()
+            .map(|(name, value)| (Rc::from(name.into()), value))
+            .collect();
+        Value::Record {
+            name: Rc::from(name.into()),
+            fields: Rc::new(RefCell::new(fields)),
+        }
+    }
+
+    pub fn enum_value(name: impl Into<String>, case: impl Into<String>) -> Self {
+        Value::Enum {
+            name: Rc::from(name.into()),
+            case: Rc::from(case.into()),
+        }
     }
 
     pub fn freeze_deep(&self) {
@@ -425,6 +465,9 @@ impl Value {
             Value::Text(_) => "text",
             Value::Path(_) => "path",
             Value::Dict(_) => "dictionary",
+            Value::List(_) => "list",
+            Value::Record { .. } => "record",
+            Value::Enum { .. } => "enum",
             Value::Closure(_) => "function",
             Value::Range { .. } => "range",
             Value::Iterator(_) => "loop",
@@ -439,6 +482,9 @@ impl Value {
             Value::Number(n) => Ok(n.truthy()),
             Value::Text(s) | Value::Path(s) => Ok(!s.is_empty()),
             Value::Dict(d) => Ok(!d.borrow().is_empty()),
+            Value::List(items) => Ok(!items.borrow().is_empty()),
+            Value::Record { fields, .. } => Ok(!fields.borrow().is_empty()),
+            Value::Enum { .. } => Ok(true),
             Value::Closure(_) => Ok(true),
             Value::Range { start, stop } => Ok(start <= stop),
             Value::Iterator(_) => Ok(true),
@@ -457,6 +503,30 @@ impl Value {
             Value::Bool(b) => b.to_string(),
             Value::Text(s) | Value::Path(s) => s.to_string(),
             Value::Closure(_) => "<function>".to_string(),
+            Value::Record { name, fields } => match fields.try_borrow() {
+                Ok(fields) => format!(
+                    "{}({})",
+                    name,
+                    fields
+                        .iter()
+                        .map(|(field, value)| format!("{}: {}", field, value.display()))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                Err(_) => format!("{}(...)", name),
+            },
+            Value::Enum { name, case } => format!("{}.{}", name, case),
+            Value::List(items) => match items.try_borrow() {
+                Ok(items) => format!(
+                    "[{}]",
+                    items
+                        .iter()
+                        .map(Value::display)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                Err(_) => "[...]".to_string(),
+            },
             Value::Dict(items) => {
                 let key = Rc::as_ptr(items) as usize;
                 if depth >= 64 {
@@ -515,6 +585,51 @@ impl Value {
                 a == c && b == d
             }
             (Value::Closure(a), Value::Closure(b)) => Rc::ptr_eq(a, b),
+            (
+                Value::Enum {
+                    name: a_name,
+                    case: a_case,
+                },
+                Value::Enum {
+                    name: b_name,
+                    case: b_case,
+                },
+            ) => a_name == b_name && a_case == b_case,
+            (
+                Value::Record {
+                    name: a_name,
+                    fields: a_fields,
+                },
+                Value::Record {
+                    name: b_name,
+                    fields: b_fields,
+                },
+            ) => {
+                if a_name != b_name {
+                    return false;
+                }
+                match (a_fields.try_borrow(), b_fields.try_borrow()) {
+                    (Ok(a), Ok(b)) if a.len() == b.len() => {
+                        a.iter()
+                            .zip(b.iter())
+                            .all(|((a_name, a_value), (b_name, b_value))| {
+                                a_name == b_name && a_value.equals(b_value)
+                            })
+                    }
+                    _ => false,
+                }
+            }
+            (Value::List(a), Value::List(b)) => {
+                if Rc::ptr_eq(a, b) {
+                    return true;
+                }
+                match (a.try_borrow(), b.try_borrow()) {
+                    (Ok(a), Ok(b)) if a.len() == b.len() => {
+                        a.iter().zip(b.iter()).all(|(a, b)| a.equals(b))
+                    }
+                    _ => false,
+                }
+            }
             (Value::Iterator(a), Value::Iterator(b)) => Rc::ptr_eq(a, b),
             _ => false,
         }

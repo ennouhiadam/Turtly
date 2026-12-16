@@ -984,6 +984,58 @@ impl<'a> Vm<'a> {
                 return Ok(Step::Leave);
             }
             Op::Halt => return Ok(Step::Halt),
+            Op::MakeRecord { name, fields } => {
+                let count = fields as usize;
+                if self.stack.len() < count {
+                    return Err(self.internal_error(line));
+                }
+                let start = self.stack.len() - count;
+                let values = self.stack.split_off(start);
+                let encoded = match self.program.constants.get(name as usize) {
+                    Some(Constant::Text(encoded)) => encoded.clone(),
+                    _ => return Err(self.internal_error(line)),
+                };
+                let mut parts = encoded.split('\u{1f}');
+                let record_name = parts.next().unwrap_or("Record").to_string();
+                let field_names = parts.collect::<Vec<_>>();
+                let mut record_fields = Vec::with_capacity(count);
+                for (field_name, value) in field_names.iter().zip(values) {
+                    record_fields.push((Rc::from((*field_name).to_string()), value));
+                }
+                self.stack.push(Value::Record {
+                    name: Rc::from(record_name),
+                    fields: Rc::new(RefCell::new(record_fields)),
+                });
+            }
+            Op::MakeEnum { name, case } => {
+                let name = match self.program.constants.get(name as usize) {
+                    Some(Constant::Text(name)) => name.clone(),
+                    _ => return Err(self.internal_error(line)),
+                };
+                let case = match self.program.constants.get(case as usize) {
+                    Some(Constant::Text(case)) => case.clone(),
+                    _ => return Err(self.internal_error(line)),
+                };
+                self.stack.push(Value::Enum {
+                    name: Rc::from(name),
+                    case: Rc::from(case),
+                });
+            }
+            Op::MakeList(count) => {
+                let count = count as usize;
+                if count > MAX_DICT_ITEMS {
+                    return Err(self.runtime_error(
+                        line,
+                        format!("A list can hold at most {MAX_DICT_ITEMS} items."),
+                    ));
+                }
+                if self.stack.len() < count {
+                    return Err(self.internal_error(line));
+                }
+                let start = self.stack.len() - count;
+                let items = self.stack.split_off(start);
+                self.stack.push(Value::list(items));
+            }
             Op::MakeDict(count) => {
                 let count = count as usize;
                 if count > MAX_DICT_ITEMS {
@@ -1035,6 +1087,40 @@ impl<'a> Vm<'a> {
                             line,
                             format!(
                                 "A path must start from text, for example path p = \"assets/logo.png\"; not {}.",
+                                article(other.type_name())
+                            ),
+                        ))
+                    }
+                }
+            }
+            Op::FieldGet(field) => {
+                let field = match self.program.constants.get(field as usize) {
+                    Some(Constant::Text(field)) => field.clone(),
+                    _ => return Err(self.internal_error(line)),
+                };
+                let receiver = self.pop();
+                match receiver {
+                    Value::Record { fields, .. } => {
+                        let fields = fields.try_borrow().map_err(|_| {
+                            self.runtime_error(line, "That record is busy being read.")
+                        })?;
+                        let value = fields
+                            .iter()
+                            .find(|(name, _)| name.as_ref() == &*field)
+                            .map(|(_, value)| value.clone())
+                            .ok_or_else(|| {
+                                self.runtime_error(
+                                    line,
+                                    format!("That record has no field named `{field}`."),
+                                )
+                            })?;
+                        self.stack.push(value);
+                    }
+                    other => {
+                        return Err(self.runtime_error(
+                            line,
+                            format!(
+                                "A field can only be read from a record, but I found {}.",
                                 article(other.type_name())
                             ),
                         ))
@@ -2152,6 +2238,13 @@ impl<'a> Vm<'a> {
     }
 
     fn index_get(&self, base: Value, index: Value, line: u32) -> Result<Value, Error> {
+        if let Value::List(items) = base {
+            let items = items
+                .try_borrow()
+                .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
+            let position = self.list_position(&index, items.len(), line)?;
+            return Ok(items[position].clone());
+        }
         let dict = self.dict_base(base, line)?;
         let items = dict
             .try_borrow()
@@ -2170,6 +2263,14 @@ impl<'a> Vm<'a> {
     }
 
     fn index_set(&self, base: Value, index: Value, value: Value, line: u32) -> Result<(), Error> {
+        if let Value::List(items) = base {
+            let mut items = items
+                .try_borrow_mut()
+                .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
+            let position = self.list_position(&index, items.len(), line)?;
+            items[position] = value;
+            return Ok(());
+        }
         let dict = self.dict_base(base, line)?;
         let mut items = dict
             .try_borrow_mut()
@@ -2259,6 +2360,7 @@ impl<'a> Vm<'a> {
                 index: 0,
             },
             Value::Dict(items) => IterValue::Dict { items, index: 0 },
+            Value::List(items) => IterValue::List { items, index: 0 },
             Value::Path(_) => {
                 return Err(self.runtime_error(
                     line,
@@ -2308,6 +2410,17 @@ impl<'a> Vm<'a> {
                 *index += 1;
                 Ok(Some(value))
             }
+            IterValue::List { items, index } => {
+                let items = items
+                    .try_borrow()
+                    .map_err(|_| self.runtime_error(line, "That list is busy being iterated."))?;
+                if *index >= items.len() {
+                    return Ok(None);
+                }
+                let value = items[*index].clone();
+                *index += 1;
+                Ok(Some(value))
+            }
             IterValue::Dict { items, index } => {
                 let items = items.try_borrow().map_err(|_| {
                     self.runtime_error(line, "That dictionary is busy being changed.")
@@ -2353,6 +2466,17 @@ impl<'a> Vm<'a> {
         args: Vec<Value>,
         line: u32,
     ) -> Result<Value, Error> {
+        if let Value::Record { fields, .. } = &receiver {
+            let fields = fields
+                .try_borrow()
+                .map_err(|_| self.runtime_error(line, "That record is busy being changed."))?;
+            if let Some((_, value)) = fields
+                .iter()
+                .find(|(field, _)| field.as_ref() == method.name())
+            {
+                return Ok(value.clone());
+            }
+        }
         match method {
             Method::Len => {
                 let len = match &receiver {
@@ -2363,6 +2487,10 @@ impl<'a> Vm<'a> {
                         .map_err(|_| {
                             self.runtime_error(line, "That dictionary is busy being changed.")
                         })?
+                        .len(),
+                    Value::List(items) => items
+                        .try_borrow()
+                        .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?
                         .len(),
                     Value::Range { start, stop } => {
                         if stop < start {
@@ -2552,15 +2680,60 @@ impl<'a> Vm<'a> {
                 let Some(value) = args.first() else {
                     return Err(self.internal_error(line));
                 };
-                self.dict_add(receiver, value.clone(), line)?;
-                Ok(Value::Null)
+                match receiver {
+                    Value::List(items) => {
+                        items
+                            .try_borrow_mut()
+                            .map_err(|_| {
+                                self.runtime_error(line, "That list is busy being changed.")
+                            })?
+                            .push(value.clone());
+                        Ok(Value::Null)
+                    }
+                    receiver => {
+                        self.dict_add(receiver, value.clone(), line)?;
+                        Ok(Value::Null)
+                    }
+                }
             }
             Method::Remove => {
                 let Some(index) = args.first() else {
                     return Err(self.internal_error(line));
                 };
-                self.dict_remove(receiver, index.clone(), line)?;
-                Ok(Value::Null)
+                match receiver {
+                    Value::List(items) => {
+                        let position = match index {
+                            Value::Number(Number::Int(value)) => *value,
+                            other => {
+                                return Err(self.runtime_error(
+                                    line,
+                                    format!(
+                                        "A list position needs a whole number, but I found {}.",
+                                        article(other.type_name())
+                                    ),
+                                ))
+                            }
+                        };
+                        let mut items = items.try_borrow_mut().map_err(|_| {
+                            self.runtime_error(line, "That list is busy being changed.")
+                        })?;
+                        let index = if position < 0 {
+                            items.len() as i64 + position
+                        } else {
+                            position - 1
+                        };
+                        if index < 0 || index >= items.len() as i64 {
+                            return Err(
+                                self.runtime_error(line, "That list position is outside the list.")
+                            );
+                        }
+                        Ok(items.remove(index as usize))
+                    }
+                    receiver => {
+                        self.dict_remove(receiver, index.clone(), line)?;
+                        Ok(Value::Null)
+                    }
+                }
             }
             Method::FileCreate => {
                 let Some(name) = args.first() else {
@@ -2609,6 +2782,112 @@ impl<'a> Vm<'a> {
                     .map_err(|error| self.runtime_error(line, error))?;
                 Ok(Value::Null)
             }
+            Method::Split => {
+                let Value::Text(text) = receiver else {
+                    return Err(self.runtime_error(line, "`split(...)` works on text."));
+                };
+                let Some(separator) = args.first() else {
+                    return Err(self.internal_error(line));
+                };
+                let Value::Text(separator) = separator else {
+                    return Err(self.runtime_error(line, "The split separator must be text."));
+                };
+                let parts = if separator.is_empty() {
+                    text.chars().map(|ch| Value::text(ch.to_string())).collect()
+                } else {
+                    text.split(&**separator).map(Value::text).collect()
+                };
+                Ok(Value::list(parts))
+            }
+            Method::Join => {
+                let separator = match args.first() {
+                    Some(Value::Text(separator)) => separator.to_string(),
+                    None => "".to_string(),
+                    Some(other) => {
+                        return Err(self.runtime_error(
+                            line,
+                            format!(
+                                "The join separator needs text, but I found {}.",
+                                article(other.type_name())
+                            ),
+                        ))
+                    }
+                };
+                match receiver {
+                    Value::List(items) => {
+                        let items = items.try_borrow().map_err(|_| {
+                            self.runtime_error(line, "That list is busy being read.")
+                        })?;
+                        let text = items
+                            .iter()
+                            .map(Value::display)
+                            .collect::<Vec<_>>()
+                            .join(&separator);
+                        Ok(Value::text(text))
+                    }
+                    Value::Dict(dict) => {
+                        let dict = dict.try_borrow().map_err(|_| {
+                            self.runtime_error(line, "That dictionary is busy being read.")
+                        })?;
+                        let text = match &dict.entries {
+                            DictEntries::List(items) => items
+                                .iter()
+                                .map(Value::display)
+                                .collect::<Vec<_>>()
+                                .join(&separator),
+                            DictEntries::Keyed(entries) => entries
+                                .iter()
+                                .map(|(key, _)| key.display())
+                                .collect::<Vec<_>>()
+                                .join(&separator),
+                        };
+                        Ok(Value::text(text))
+                    }
+                    other => Err(self.runtime_error(
+                        line,
+                        format!(
+                            "`join(...)` works on a list or dictionary, but I found {}.",
+                            article(other.type_name())
+                        ),
+                    )),
+                }
+            }
+            Method::Trim => {
+                let Value::Text(text) = receiver else {
+                    return Err(self.runtime_error(line, "`trim()` works on text."));
+                };
+                Ok(Value::text(text.trim()))
+            }
+            Method::Replace => {
+                let Value::Text(text) = receiver else {
+                    return Err(self.runtime_error(line, "`replace(...)` works on text."));
+                };
+                let (Some(old), Some(new)) = (args.first(), args.get(1)) else {
+                    return Err(self.internal_error(line));
+                };
+                let (Value::Text(old), Value::Text(new)) = (old, new) else {
+                    return Err(self.runtime_error(line, "Both replace values must be text."));
+                };
+                Ok(Value::text(text.replace(&**old, new)))
+            }
+            Method::StartsWith => {
+                let Value::Text(text) = receiver else {
+                    return Err(self.runtime_error(line, "`starts_with(...)` works on text."));
+                };
+                let Some(Value::Text(prefix)) = args.first() else {
+                    return Err(self.runtime_error(line, "The starts_with value must be text."));
+                };
+                Ok(Value::Bool(text.starts_with(&**prefix)))
+            }
+            Method::EndsWith => {
+                let Value::Text(text) = receiver else {
+                    return Err(self.runtime_error(line, "`ends_with(...)` works on text."));
+                };
+                let Some(Value::Text(suffix)) = args.first() else {
+                    return Err(self.runtime_error(line, "The ends_with value must be text."));
+                };
+                Ok(Value::Bool(text.ends_with(&**suffix)))
+            }
             Method::Read => {
                 let file = self.method_path(receiver, method, line)?;
                 let contents = self
@@ -2616,6 +2895,144 @@ impl<'a> Vm<'a> {
                     .file_read(&file)
                     .map_err(|error| self.runtime_error(line, error))?;
                 Ok(Value::text(contents))
+            }
+            Method::ListInsert => {
+                let (Some(position), Some(value)) = (args.first(), args.get(1)) else {
+                    return Err(self.internal_error(line));
+                };
+                let Value::List(items) = receiver else {
+                    return Err(self.runtime_error(line, "`insert(...)` works on a list."));
+                };
+                let position = match position {
+                    Value::Number(Number::Int(value)) => *value,
+                    other => {
+                        return Err(self.runtime_error(
+                            line,
+                            format!(
+                                "An insert position needs a whole number, but I found {}.",
+                                article(other.type_name())
+                            ),
+                        ))
+                    }
+                };
+                let mut items = items
+                    .try_borrow_mut()
+                    .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
+                let position = if position < 0 {
+                    items.len() as i64 + position
+                } else {
+                    position - 1
+                };
+                if position < 0 || position > items.len() as i64 {
+                    return Err(
+                        self.runtime_error(line, "That insert position is outside the list.")
+                    );
+                }
+                items.insert(position as usize, value.clone());
+                Ok(Value::Null)
+            }
+            Method::ListPop => {
+                let Value::List(items) = receiver else {
+                    return Err(self.runtime_error(line, "`pop()` works on a list."));
+                };
+                let mut items = items
+                    .try_borrow_mut()
+                    .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
+                items
+                    .pop()
+                    .ok_or_else(|| self.runtime_error(line, "A pop() call found an empty list."))
+            }
+            Method::ListSort => {
+                let Value::List(items) = receiver else {
+                    return Err(self.runtime_error(line, "`sort()` works on a list."));
+                };
+                let mut items = items
+                    .try_borrow_mut()
+                    .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
+                items.sort_by(|a, b| match (a, b) {
+                    (Value::Number(a), Value::Number(b)) => a.text().cmp(&b.text()),
+                    (Value::Text(a), Value::Text(b)) => a.cmp(b),
+                    _ => a.display().cmp(&b.display()),
+                });
+                Ok(Value::Null)
+            }
+            Method::ListSum => {
+                let Value::List(items) = receiver else {
+                    return Err(self.runtime_error(line, "`sum()` works on a list."));
+                };
+                let items = items
+                    .try_borrow()
+                    .map_err(|_| self.runtime_error(line, "That list is busy being read."))?;
+                let mut sum = Number::Int(0);
+                for item in items.iter() {
+                    let Some(number) = item.as_number() else {
+                        return Err(self
+                            .runtime_error(line, "`sum()` needs a list containing only numbers."));
+                    };
+                    sum = sum.checked_add(number).ok_or_else(|| {
+                        self.runtime_error(line, "A sum is too large for Turtly.")
+                    })?;
+                }
+                Ok(Value::Number(sum))
+            }
+            Method::ListKeys | Method::ListValues | Method::ListEnumerate => {
+                let Value::Dict(items) = receiver else {
+                    if matches!(method, Method::ListEnumerate) {
+                        let Value::List(items) = receiver else {
+                            return Err(self.runtime_error(
+                                line,
+                                "`enumerate()` works on a list or dictionary.",
+                            ));
+                        };
+                        let items = items.try_borrow().map_err(|_| {
+                            self.runtime_error(line, "That list is busy being read.")
+                        })?;
+                        let entries = items
+                            .iter()
+                            .enumerate()
+                            .map(|(index, value)| {
+                                Value::dict(vec![Value::int(index as i64 + 1), value.clone()])
+                            })
+                            .collect();
+                        return Ok(Value::list(entries));
+                    }
+                    return Err(
+                        self.runtime_error(line, "`keys()` and `values()` work on dictionaries.")
+                    );
+                };
+                let items = items
+                    .try_borrow()
+                    .map_err(|_| self.runtime_error(line, "That dictionary is busy being read."))?;
+                match (method, &items.entries) {
+                    (Method::ListKeys, DictEntries::Keyed(entries)) => Ok(Value::list(
+                        entries.iter().map(|(key, _)| key.clone()).collect(),
+                    )),
+                    (Method::ListValues, DictEntries::Keyed(entries)) => Ok(Value::list(
+                        entries.iter().map(|(_, value)| value.clone()).collect(),
+                    )),
+                    (Method::ListKeys | Method::ListValues, DictEntries::List(values)) => {
+                        Ok(Value::list(values.clone()))
+                    }
+                    _ => Err(self.internal_error(line)),
+                }
+            }
+            Method::ListMap | Method::ListFilter | Method::ListReduce => {
+                let Some(function) = args.first() else {
+                    return Err(self.internal_error(line));
+                };
+                let Value::List(_) = receiver else {
+                    return Err(self.runtime_error(
+                        line,
+                        "`map()`, `filter()`, and `reduce()` work on a list.",
+                    ));
+                };
+                if !matches!(function, Value::Closure(_)) {
+                    return Err(self.runtime_error(
+                        line,
+                        "`map()`, `filter()`, and `reduce()` require a function value.",
+                    ));
+                }
+                Err(self.runtime_error(line, "List map/filter/reduce execution is available after closure capture frames are implemented."))
             }
         }
     }
@@ -3023,6 +3440,65 @@ impl<'a> Vm<'a> {
                 })?;
                 std::thread::sleep(duration);
                 Ok(Value::Null)
+            }
+            Builtin::Now => {
+                let seconds = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_secs_f64())
+                    .unwrap_or(0.0);
+                Ok(Value::float(seconds))
+            }
+            Builtin::Sin | Builtin::Cos | Builtin::Tan | Builtin::Log | Builtin::Exp => {
+                let number = match args.first() {
+                    Some(Value::Number(number)) => number.as_f64(),
+                    other => {
+                        return Err(self.runtime_error(
+                            line,
+                            format!(
+                                "This numeric function needs a number, but I found {}.",
+                                article(other.map(Value::type_name).unwrap_or("nothing"))
+                            ),
+                        ))
+                    }
+                };
+                if !number.is_finite() {
+                    return Err(
+                        self.runtime_error(line, "This numeric function needs a finite number.")
+                    );
+                }
+                let result = match builtin {
+                    Builtin::Sin => number.sin(),
+                    Builtin::Cos => number.cos(),
+                    Builtin::Tan => number.tan(),
+                    Builtin::Log => number.ln(),
+                    Builtin::Exp => number.exp(),
+                    _ => return Err(self.internal_error(line)),
+                };
+                if !result.is_finite() {
+                    return Err(
+                        self.runtime_error(line, "The numeric result is too large or undefined.")
+                    );
+                }
+                Ok(Value::float(result))
+            }
+            Builtin::Clamp => {
+                if args.len() != 3 {
+                    return Err(self.internal_error(line));
+                }
+                let value = self.require_number(args[0].clone(), "clamp", line)?;
+                let low = self.require_number(args[1].clone(), "clamp", line)?;
+                let high = self.require_number(args[2].clone(), "clamp", line)?;
+                if low.as_f64() > high.as_f64() {
+                    return Err(
+                        self.runtime_error(line, "clamp(value, low, high) needs low <= high.")
+                    );
+                }
+                let result = value.as_f64().clamp(low.as_f64(), high.as_f64());
+                if value.is_int() && low.is_int() && high.is_int() {
+                    Ok(Value::int(result as i64))
+                } else {
+                    Ok(Value::float(result))
+                }
             }
         }
     }

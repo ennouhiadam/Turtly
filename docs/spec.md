@@ -1,10 +1,10 @@
 # Turtly language specification
 
-This document describes Turtly v26.51.1 as implemented by this repository. It is
+This document describes Turtly v26.51.2 as implemented by this repository. It is
 the source of truth for language behaviour and for the integration tests in
 `tests/language.rs`. New to the language? Start with the
 [tutorial](../tutorial.md). For the command line, editor, exports, and Rust API,
-see [documentation.md](../documentation.md). For what 26.51.1 does not do, see
+see [documentation.md](../documentation.md). For what 26.51.2 does not do, see
 [limitations.md](limitations.md).
 
 ## Contents
@@ -662,7 +662,52 @@ shortest correct decimal representation, so `0.29[cut:2]` remains `0.29` and
 `2.00[cut:2]` displays as `2`. The decimal count must be a whole number from 0
 to 1000. `near` and `cut` are only valid in this position inside `round(...)`.
 
-## 14. Modules, function values, and try/catch
+## 14. Lists, records, enums, and Phase 2 values
+
+### Lists
+
+A list is a separate ordered mutable value:
+
+```turtly
+list values = [1, 2, 3];
+values.add(4);
+output.nl(values[1]);
+```
+
+Indexes are 1-based and negative indexes count from the end. `len`, `add`,
+`insert`, `remove`, `pop`, `sort`, `sum`, `keys`, `values`, and `enumerate` are
+available according to the receiver type. Positional dictionaries remain
+compatible 26.x values but are not lists.
+
+### Records
+
+A record has named fields:
+
+```turtly
+record User:
+    name
+    age
+
+let user = User("Adam", 42);
+output.nl(user.name);
+```
+
+The constructor argument count and order match the declared fields.
+
+### Enums
+
+An enum defines named cases:
+
+```text
+enum Result:
+    ok
+    error
+```
+
+Use `Result.ok` or `Result.error` and match the enum value with `case Result.ok`
+or `case Result.error`.
+
+## 15. Modules, function values, and try/catch
 
 ### Modules
 
@@ -711,7 +756,7 @@ Catchable failures are runtime and host failures. Lexer, parser, unresolved-name
 and other compile errors cannot be caught. `stop` is not a catchable failure.
 Execution resumes after the catch block.
 
-## 15. Errors
+## 16. Errors
 
 Lexer, parser, compiler, runtime, I/O, and usage errors use one friendly error
 type. A language error records its kind, line number, message, and source line.
@@ -723,7 +768,7 @@ counts, invalid assignment targets, unknown methods, and break or continue
 outside loops. Runtime rejects type mismatches, division by zero, out-of-range
 indexes, missing values, exceeded limits, and host I/O failures.
 
-## 16. Limits
+## 17. Limits
 
 - Maximum parser nesting: 400.
 - Maximum nested function calls: 1000.
@@ -734,7 +779,7 @@ indexes, missing values, exceeded limits, and host I/O failures.
 
 Limits produce friendly errors, not aborts.
 
-## 17. Execution model
+## 18. Execution model
 
 A program is lexed to tokens, parsed to an abstract syntax tree, compiled to
 bytecode, and executed by the virtual machine. The VM uses a value stack,
@@ -746,7 +791,7 @@ All program output, input prompts, suppressed-error reporting, and path file
 operations go through the `Host` trait. The VM itself has no direct terminal or
 filesystem access.
 
-## 18. Worked example
+## 19. Worked example
 
 ```turtly
 func fibonacci(n):

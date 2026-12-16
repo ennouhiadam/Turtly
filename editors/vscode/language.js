@@ -65,6 +65,18 @@ const KEYWORDS = {
     detail: 'keyword',
     documentation: '`stop;` ends the whole program immediately with exit code 0, even from inside a function.'
   },
+  list: {
+    detail: 'keyword',
+    documentation: '`list name = [...];` declares an ordered mutable list.'
+  },
+  record: {
+    detail: 'keyword',
+    documentation: '`record Name:` declares named fields followed by an indented field block.'
+  },
+  enum: {
+    detail: 'keyword',
+    documentation: '`enum Name:` declares named cases followed by an indented case block.'
+  },
   suppress: {
     detail: 'keyword',
     documentation: 'A `suppress:` block catches runtime and unresolved-name failures in each statement. `suppress();` protects the whole enclosing function or main program.'
@@ -237,7 +249,14 @@ const BUILTINS = {
     signature: 'sleep(seconds)',
     parameters: [{ label: 'seconds', documentation: 'A non-negative number of seconds.' }],
     documentation: 'Pauses the program for the given duration and returns `null`.'
-  }
+  },
+  sin: { signature: 'sin(n)', parameters: [{ label: 'n', documentation: 'An angle in radians.' }], documentation: 'Returns the sine as a decimal number.' },
+  cos: { signature: 'cos(n)', parameters: [{ label: 'n', documentation: 'An angle in radians.' }], documentation: 'Returns the cosine as a decimal number.' },
+  tan: { signature: 'tan(n)', parameters: [{ label: 'n', documentation: 'An angle in radians.' }], documentation: 'Returns the tangent as a decimal number.' },
+  log: { signature: 'log(n)', parameters: [{ label: 'n', documentation: 'A positive number.' }], documentation: 'Returns the natural logarithm.' },
+  exp: { signature: 'exp(n)', parameters: [{ label: 'n', documentation: 'A number.' }], documentation: 'Returns e raised to the given power.' },
+  clamp: { signature: 'clamp(value, low, high)', parameters: [{ label: 'value', documentation: 'The value to clamp.' }, { label: 'low', documentation: 'Minimum value.' }, { label: 'high', documentation: 'Maximum value.' }], documentation: 'Keeps value between low and high.' },
+  now: { signature: 'now()', parameters: [], documentation: 'Returns Unix time seconds as a decimal number.' }
 };
 
 const METHODS = {
@@ -318,7 +337,20 @@ const METHODS = {
     signature: 'read()',
     parameters: [],
     documentation: 'Reads a file path as UTF-8 text up to 64 MiB. Refuses folders. Needs the `filesystem` permission in exported apps.'
-  }
+  },
+  insert: { signature: 'insert(position, value)', parameters: [{ label: 'position', documentation: '1-based insertion position.' }, { label: 'value', documentation: 'Value to insert.' }], documentation: 'Inserts a value into a list.' },
+  pop: { signature: 'pop()', parameters: [], documentation: 'Removes and returns the final list item.' },
+  sort: { signature: 'sort()', parameters: [], documentation: 'Sorts a list in place.' },
+  sum: { signature: 'sum()', parameters: [], documentation: 'Returns the sum of numeric list items.' },
+  keys: { signature: 'keys()', parameters: [], documentation: 'Returns a list of keyed dictionary keys.' },
+  values: { signature: 'values()', parameters: [], documentation: 'Returns a list of keyed dictionary values.' },
+  enumerate: { signature: 'enumerate()', parameters: [], documentation: 'Returns 1-based index/value pairs for a list or dictionary.' },
+  split: { signature: 'split(separator)', parameters: [{ label: 'separator', documentation: 'Text separator.' }], documentation: 'Splits text into a list.' },
+  join: { signature: 'join(separator?)', parameters: [{ label: 'separator?', documentation: 'Optional text separator.' }], documentation: 'Joins list or dictionary values into text.' },
+  trim: { signature: 'trim()', parameters: [], documentation: 'Removes leading and trailing whitespace.' },
+  replace: { signature: 'replace(old, new)', parameters: [{ label: 'old', documentation: 'Text to replace.' }, { label: 'new', documentation: 'Replacement text.' }], documentation: 'Returns text with all matches replaced.' },
+  starts_with: { signature: 'starts_with(prefix)', parameters: [{ label: 'prefix', documentation: 'Expected beginning text.' }], documentation: 'Returns whether text starts with prefix.' },
+  ends_with: { signature: 'ends_with(suffix)', parameters: [{ label: 'suffix', documentation: 'Expected ending text.' }], documentation: 'Returns whether text ends with suffix.' }
 };
 
 const FILE_METHODS = ['create', 'trash'];
