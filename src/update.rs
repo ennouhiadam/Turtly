@@ -564,16 +564,16 @@ fn sha256(data: &[u8]) -> [u8; 32] {
 mod tests {
     use super::{is_newer, sha256_hex, Manifest};
 
-    const SAMPLE: &str = "version=26.52\nextension=0.2.0\nrelease=https://example.test/tag/v26.52\nlinux-x86_64.file=Turtly-26.52-linux-x86_64\nlinux-x86_64.sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nvsix.file=turtly-0.2.0.vsix\nvsix.sha256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n";
+    const SAMPLE: &str = "version=26.52.0\nextension=0.2.0\nrelease=https://example.test/tag/v26.52.0\nlinux-x86_64.file=Turtly-26.52.0-linux-x86_64\nlinux-x86_64.sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nvsix.file=turtly-0.2.0.vsix\nvsix.sha256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n";
 
     #[test]
     fn manifest_reads_versions_and_assets() {
         let manifest = Manifest::parse(SAMPLE).unwrap();
-        assert_eq!(manifest.version, "26.52");
+        assert_eq!(manifest.version, "26.52.0");
         assert_eq!(manifest.extension, "0.2.0");
         assert_eq!(
             manifest.asset("linux-x86_64").unwrap().file,
-            "Turtly-26.52-linux-x86_64"
+            "Turtly-26.52.0-linux-x86_64"
         );
         assert_eq!(manifest.vsix().unwrap().file, "turtly-0.2.0.vsix");
     }
@@ -590,16 +590,16 @@ mod tests {
 
     #[test]
     fn manifest_rejects_a_missing_checksum() {
-        let text = "version=26.52\nextension=0.2.0\nlinux-x86_64.file=turtly\n";
+        let text = "version=26.52.0\nextension=0.2.0\nlinux-x86_64.file=turtly\n";
         assert!(Manifest::parse(text).is_err());
     }
 
     #[test]
     fn version_comparison_handles_release_suffixes() {
-        assert!(is_newer("26.52", "26.51"));
+        assert!(is_newer("26.52.0", "26.51.2"));
         assert!(is_newer("26.51.2", "26.51.1"));
-        assert!(!is_newer("26.51", "26.51.0"));
-        assert!(!is_newer("26.50", "26.51"));
+        assert!(!is_newer("26.51.0", "26.51.0"));
+        assert!(!is_newer("26.50.9", "26.51.0"));
         assert!(is_newer("v27", "26.99"));
     }
 

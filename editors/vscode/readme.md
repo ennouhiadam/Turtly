@@ -2,13 +2,15 @@
 
 Language support for the Turtly language: syntax
 highlighting, snippets, file icons, completion, diagnostics, and navigation.
+The extension tracks Turtly 26.51.2, including lists, records, enums, modules,
+`try/catch`, and the expanded text, collection, and numeric library.
 
 ## Features
 
 - TextMate syntax highlighting for `.trtl` files, plus a Turtly file icon and
   the `Turtly Icons` file icon theme.
-- Snippets for constants, functions, loops, dictionaries, paths, `match`,
-  rounding, and file methods.
+- Snippets for lists, records, enums, imports, exports, `try/catch`, constants,
+  functions, loops, dictionaries, paths, `match`, rounding, and file methods.
 - Autocomplete for keywords, built-in functions, methods, variables, and
   functions declared in the current file. Type `.` for value and path methods.
 - Hover explanations for keywords, built-ins, methods, variables, and

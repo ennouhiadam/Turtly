@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1
+
+- Highlight lists, records, enums, modules, `try/catch`, and the expanded text,
+  collection, and numeric standard library.
+- Add snippets for lists, records, enums, imports, exports, and `try/catch`.
+- Add completion, hover help, and signature help for the new built-ins and
+  methods, including list mutation and sorting, keyed dictionary `keys()` and
+  `values()`, `enumerate()`, text splitting and joining, and numeric functions.
+- Update the language helpers for list declarations, record and enum
+  definitions, and the Phase 2 method semantics.
+- Extend the language and grammar tests to cover the Phase 2 keywords,
+  built-ins, methods, and declarations.
+
 ## 0.2.0
 
 - Add in-process autocomplete for keywords, built-in functions, value and path

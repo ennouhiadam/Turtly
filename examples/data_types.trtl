@@ -1,0 +1,29 @@
+record User:
+    name
+    age
+
+enum Role:
+    admin
+    member
+
+list scores = [3, 1, 2];
+scores.sort();
+
+let user = User("Ada", 36);
+let role = Role.admin;
+dict counts = ["a": 2, "b": 1];
+
+try:
+    output.nl(scores[9]);
+catch error:
+    output.nl(error["message"]);
+
+output.nl(user.name, user.age);
+output.nl(role);
+output.nl(scores);
+output.nl(scores.join("-"));
+output.nl(" Ada ".trim().up());
+output.nl(counts.keys(), counts.values());
+for pair in scores.enumerate():
+    output.nl(pair[1], pair[2]);
+output.nl(round(3.14159[near:2]), clamp(12, 0, 10));

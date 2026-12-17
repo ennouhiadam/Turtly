@@ -94,6 +94,8 @@ terminal when a program runs.
 - `keyword.control.match.turtly`, `keyword.control.case.turtly`
 - `storage.type.function.turtly`, `entity.name.function.turtly`
 - `storage.type.const.turtly`, `variable.other.constant.turtly`
+- `storage.type.list.turtly`, `storage.type.record.turtly`, `storage.type.enum.turtly`
+- `entity.name.type.record.turtly`, `entity.name.type.enum.turtly`
 - `support.function.builtin.turtly`, `support.function.method.turtly`
 - `variable.other.turtly`, `variable.other.readwrite.global.turtly`
 - `invalid.illegal.colour.turtly`

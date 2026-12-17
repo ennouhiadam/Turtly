@@ -132,6 +132,39 @@
       }
     },
     {
+      "match": "^\\s*(list)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": {
+          "name": "storage.type.list.turtly"
+        },
+        "2": {
+          "name": "variable.other.readwrite.turtly"
+        }
+      }
+    },
+    {
+      "match": "^\\s*(record)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\s*:",
+      "captures": {
+        "1": {
+          "name": "storage.type.record.turtly"
+        },
+        "2": {
+          "name": "entity.name.type.record.turtly"
+        }
+      }
+    },
+    {
+      "match": "^\\s*(enum)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\s*:",
+      "captures": {
+        "1": {
+          "name": "storage.type.enum.turtly"
+        },
+        "2": {
+          "name": "entity.name.type.enum.turtly"
+        }
+      }
+    },
+    {
       "match": "^\\s*(let)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
       "captures": {
         "1": {
@@ -155,7 +188,7 @@
       "name": "support.function.builtin.turtly"
     },
     {
-      "match": "\\b(?:output|input|len|str|int|float|flt|bool|boolean|abs|floor|ceil|sqrt|min|max|range|round|sleep|random)\\b",
+      "match": "\\b(?:output|input|len|str|int|float|flt|bool|boolean|abs|floor|ceil|sqrt|min|max|range|round|sleep|random|sin|cos|tan|log|exp|clamp|now)\\b",
       "name": "support.function.builtin.turtly"
     },
     {
@@ -170,7 +203,7 @@
       }
     },
     {
-      "match": "\\.\\s*(?:file\\.create|file\\.trash|len|contains|cap|caps|up|low|count|find|add|remove|list|write|read)\\s*(?=\\()",
+      "match": "\\.\\s*(?:file\\.create|file\\.trash|len|contains|cap|caps|up|low|count|find|add|insert|remove|pop|sort|sum|keys|values|enumerate|split|join|trim|replace|starts_with|ends_with|list|write|read)\\s*(?=\\()",
       "name": "support.function.method.turtly"
     },
     {

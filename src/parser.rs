@@ -982,6 +982,18 @@ impl Parser {
                         line,
                     ));
                 }
+                ExprKind::FieldGet { receiver, field } => {
+                    let value = self.parse_expression()?;
+                    self.finish_simple()?;
+                    return Ok(Stmt::new(
+                        StmtKind::FieldSet {
+                            receiver: *receiver,
+                            field,
+                            value,
+                        },
+                        line,
+                    ));
+                }
                 ExprKind::Var(name) => {
                     return Err(self.error(format!(
                         "`{name} = ...` isn't how a variable is changed. Use `let {name} = ...;`, and use `==` when you want to compare."
@@ -989,7 +1001,7 @@ impl Parser {
                 }
                 _ => {
                     return Err(self.error(
-                        "Only a dictionary item can be changed with `=`, for example `fruits[1] = \"melon\";`. To change a variable, use `let name = value;`.",
+                        "Only a list or dictionary item or a record field can be changed with `=`, for example `fruits[1] = \"melon\";` or `user.name = \"Ada\";`. To change a variable, use `let name = value;`.",
                     ));
                 }
             }

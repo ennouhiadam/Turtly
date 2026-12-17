@@ -14,14 +14,36 @@ function test(name, callback) {
 }
 
 test('keywords, builtins, and methods are present', () => {
-  for (const name of ['let', 'const', 'path', 'dict', 'func', 'if', 'elif', 'else', 'while', 'for', 'return', 'break', 'continue', 'pass', 'stop', 'suppress', 'global', 'match', 'case']) {
+  for (const name of ['let', 'const', 'path', 'dict', 'list', 'record', 'enum', 'func', 'if', 'elif', 'else', 'while', 'for', 'return', 'break', 'continue', 'pass', 'stop', 'suppress', 'try', 'catch', 'import', 'export', 'global', 'match', 'case']) {
     assert.ok(language.KEYWORDS[name], name);
   }
-  for (const name of ['output', 'output.nl', 'input', 'len', 'str', 'int', 'float', 'flt', 'bool', 'boolean', 'abs', 'floor', 'ceil', 'sqrt', 'min', 'max', 'range', 'round', 'random', 'sleep']) {
+  for (const name of ['output', 'output.nl', 'input', 'len', 'str', 'int', 'float', 'flt', 'bool', 'boolean', 'abs', 'floor', 'ceil', 'sqrt', 'min', 'max', 'range', 'round', 'random', 'sleep', 'sin', 'cos', 'tan', 'log', 'exp', 'clamp', 'now']) {
     assert.ok(language.BUILTINS[name], name);
   }
-  for (const name of ['len', 'contains', 'cap', 'caps', 'up', 'low', 'count', 'find', 'add', 'remove', 'file.create', 'file.trash', 'list', 'write', 'read']) {
+  for (const name of ['len', 'contains', 'cap', 'caps', 'up', 'low', 'count', 'find', 'add', 'insert', 'remove', 'pop', 'sort', 'sum', 'keys', 'values', 'enumerate', 'split', 'join', 'trim', 'replace', 'starts_with', 'ends_with', 'file.create', 'file.trash', 'list', 'write', 'read']) {
     assert.ok(language.METHODS[name], name);
+  }
+});
+
+test('phase 2 documentation matches implemented semantics', () => {
+  assert.ok(language.KEYWORDS.const.documentation.includes('lists'));
+  assert.ok(language.KEYWORDS.const.documentation.includes('records'));
+  assert.ok(language.KEYWORDS.for.documentation.includes('list'));
+  assert.ok(language.KEYWORDS.record.documentation.includes('field order'));
+  assert.ok(language.KEYWORDS.enum.documentation.includes('Name.case'));
+  assert.ok(language.KEYWORDS.try.documentation.includes('runtime and host'));
+  assert.ok(!language.KEYWORDS.try.documentation.includes('catches runtime and unresolved-name'));
+  assert.ok(language.KEYWORDS.catch.documentation.includes('runtime` or `host'));
+  assert.ok(language.KEYWORDS.match.documentation.includes('Result.ok'));
+  assert.ok(language.BUILTINS.len.parameters[0].documentation.includes('list'));
+  assert.ok(language.BUILTINS.bool.documentation.includes('empty list or dictionary'));
+  assert.strictEqual(language.METHODS.trim.signature, 'trim()');
+  assert.ok(language.METHODS.keys.documentation.includes('keyed dictionary'));
+  assert.ok(language.METHODS.enumerate.documentation.includes('[key, value]'));
+  assert.ok(language.METHODS.add.documentation.includes('list'));
+  assert.ok(language.METHODS.sort.documentation.includes('only numbers or only text'));
+  for (const deferred of ['map', 'filter', 'reduce']) {
+    assert.ok(!Object.prototype.hasOwnProperty.call(language.METHODS, deferred), deferred);
   }
 });
 
@@ -230,6 +252,47 @@ test('references and highlights respect function scope', () => {
   assert.ok(localRefs.occurrences.every((item) => item.start.line === 2 || item.start.line === 3));
   assert.strictEqual(language.highlightsAt(source, use + 1).length, 2);
   assert.strictEqual(language.referencesAt('let x = 1;\noutput.nl("x"); // x //\n', 5, true).occurrences.length, 1);
+});
+
+test('document parsing finds list, record, and enum definitions', () => {
+  const source = [
+    'record User:',
+    '    name',
+    '    age',
+    'enum Result:',
+    '    ok',
+    '    error',
+    'list values = [1, 2];',
+    'let user = User("Ada", 42);',
+    'output.nl(user, values, Result.ok);'
+  ].join('\n');
+  const doc = language.parseDocument(source);
+  assert.deepStrictEqual(doc.topLevel.map((symbol) => symbol.name), ['User', 'Result', 'values', 'user']);
+  assert.strictEqual(doc.topLevel.find((symbol) => symbol.name === 'User').kind, 'record');
+  assert.strictEqual(doc.topLevel.find((symbol) => symbol.name === 'Result').kind, 'enum');
+  assert.strictEqual(doc.topLevel.find((symbol) => symbol.name === 'values').kind, 'list');
+  const labels = language.completionsFor(source + '\n', source.length + 1).map((item) => item.label);
+  for (const label of ['User', 'Result', 'values', 'user']) {
+    assert.ok(labels.includes(label), label);
+  }
+});
+
+test('phase 2 completions, hovers, and signatures work', () => {
+  const memberLabels = language.completionsFor('values.', 7).map((item) => item.label);
+  for (const label of ['insert', 'pop', 'sort', 'sum', 'keys', 'values', 'enumerate', 'split', 'join', 'trim', 'replace', 'starts_with', 'ends_with']) {
+    assert.ok(memberLabels.includes(label), label);
+  }
+  const builtinLabels = language.completionsFor('cl', 2).map((item) => item.label);
+  assert.deepStrictEqual(builtinLabels, ['clamp']);
+  assert.strictEqual(language.hoverAt('list values = [1];', 1).signature, 'list');
+  assert.strictEqual(language.hoverAt('" x ".trim();', 7).signature, 'trim()');
+  assert.strictEqual(language.hoverAt('scores.keys();', 8).signature, 'keys()');
+  assert.ok(language.hoverAt('" x ".trim();', 7).documentation.includes('whitespace'));
+  assert.strictEqual(language.signatureAt('clamp(1, ', 9).signatures[0].label, 'clamp(value, low, high)');
+  assert.strictEqual(language.signatureAt('clamp(1, ', 9).activeParameter, 1);
+  assert.strictEqual(language.signatureAt('values.replace("a", "', 20).signatures[0].label, 'replace(old, new)');
+  assert.strictEqual(language.signatureAt('values.replace("a", "', 20).activeParameter, 1);
+  assert.strictEqual(language.signatureAt('values.join(', 12).signatures[0].label, 'join(separator?)');
 });
 
 test('completion filters locals from other functions and call members', () => {

@@ -7,7 +7,7 @@ const KEYWORDS = {
   },
   const: {
     detail: 'keyword',
-    documentation: '`const NAME = value;` declares a read-only constant. Dictionaries reachable from it are deeply read-only. Use `const dict` or `const path` for those literal forms.'
+    documentation: '`const NAME = value;` declares a read-only constant. Dictionaries, lists, and records reachable from it are deeply read-only. Use `const dict` or `const path` for those literal forms.'
   },
   path: {
     detail: 'keyword',
@@ -39,7 +39,7 @@ const KEYWORDS = {
   },
   for: {
     detail: 'keyword',
-    documentation: '`for item in collection:` loops over a range, dictionary, or text characters. The loop variable stays in scope after the loop.'
+    documentation: '`for item in collection:` loops over a range, list, dictionary, or text characters. The loop variable stays in scope after the loop.'
   },
   in: {
     detail: 'keyword',
@@ -67,15 +67,15 @@ const KEYWORDS = {
   },
   list: {
     detail: 'keyword',
-    documentation: '`list name = [...];` declares an ordered mutable list.'
+    documentation: '`list name = [...];` declares an ordered mutable list. A bare `[1, 2]` literal remains a positional dictionary unless it is on the right side of a `list` declaration or returned by a built-in.'
   },
   record: {
     detail: 'keyword',
-    documentation: '`record Name:` declares named fields followed by an indented field block.'
+    documentation: '`record Name:` declares named fields followed by an indented field block. Construct records as `Name(value1, value2)` in field order.'
   },
   enum: {
     detail: 'keyword',
-    documentation: '`enum Name:` declares named cases followed by an indented case block.'
+    documentation: '`enum Name:` declares named cases followed by an indented case block. Use a case as `Name.case`.'
   },
   suppress: {
     detail: 'keyword',
@@ -83,11 +83,11 @@ const KEYWORDS = {
   },
   try: {
     detail: 'keyword',
-    documentation: 'A `try:` block catches runtime and unresolved-name failures in `catch name:`. It never catches lexer or parser errors.'
+    documentation: 'A `try:` block catches runtime and host failures in `catch name:`. It never catches lexer, parser, compile, or unresolved-name errors.'
   },
   catch: {
     detail: 'keyword',
-    documentation: 'A `catch name:` block follows `try:` and receives a keyed dictionary with `message`, `line`, `kind`, and `stack`.'
+    documentation: 'A `catch name:` block follows `try:` and receives a keyed dictionary with `message`, `line`, `kind` (`runtime` or `host`), and `stack`.'
   },
   import: {
     detail: 'keyword',
@@ -127,7 +127,7 @@ const KEYWORDS = {
   },
   match: {
     detail: 'keyword',
-    documentation: '`match value:` compares a value against `case` branches using `==`. `match` is a soft keyword and can still be a variable name.'
+    documentation: '`match value:` compares a value against `case` branches using `==`, including enum patterns such as `case Result.ok:`. `match` is a soft keyword and can still be a variable name.'
   },
   case: {
     detail: 'keyword',
@@ -155,7 +155,7 @@ const BUILTINS = {
   },
   len: {
     signature: 'len(value)',
-    parameters: [{ label: 'value', documentation: 'Text, path, dictionary, or range.' }],
+    parameters: [{ label: 'value', documentation: 'Text, path, list, dictionary, or range.' }],
     documentation: 'Returns the character count, item count, or range size as an `int`. Same as `value.len()`.'
   },
   str: {
@@ -181,7 +181,7 @@ const BUILTINS = {
   bool: {
     signature: 'bool(value)',
     parameters: [{ label: 'value', documentation: 'Any value.' }],
-    documentation: 'Converts using truthiness rules. `boolean(value)` is an alias. Empty text, `0`, `0.0`, `null`, and `false` are false.'
+    documentation: 'Converts using truthiness rules. `boolean(value)` is an alias. Empty text, an empty path, an empty list or dictionary, an empty range, `0`, `0.0`, `null`, and `false` are false.'
   },
   boolean: {
     signature: 'boolean(value)',
@@ -250,13 +250,13 @@ const BUILTINS = {
     parameters: [{ label: 'seconds', documentation: 'A non-negative number of seconds.' }],
     documentation: 'Pauses the program for the given duration and returns `null`.'
   },
-  sin: { signature: 'sin(n)', parameters: [{ label: 'n', documentation: 'An angle in radians.' }], documentation: 'Returns the sine as a decimal number.' },
-  cos: { signature: 'cos(n)', parameters: [{ label: 'n', documentation: 'An angle in radians.' }], documentation: 'Returns the cosine as a decimal number.' },
-  tan: { signature: 'tan(n)', parameters: [{ label: 'n', documentation: 'An angle in radians.' }], documentation: 'Returns the tangent as a decimal number.' },
-  log: { signature: 'log(n)', parameters: [{ label: 'n', documentation: 'A positive number.' }], documentation: 'Returns the natural logarithm.' },
-  exp: { signature: 'exp(n)', parameters: [{ label: 'n', documentation: 'A number.' }], documentation: 'Returns e raised to the given power.' },
-  clamp: { signature: 'clamp(value, low, high)', parameters: [{ label: 'value', documentation: 'The value to clamp.' }, { label: 'low', documentation: 'Minimum value.' }, { label: 'high', documentation: 'Maximum value.' }], documentation: 'Keeps value between low and high.' },
-  now: { signature: 'now()', parameters: [], documentation: 'Returns Unix time seconds as a decimal number.' }
+  sin: { signature: 'sin(n)', parameters: [{ label: 'n', documentation: 'An angle in radians.' }], documentation: 'Returns the sine as a decimal number. Non-finite results are friendly errors.' },
+  cos: { signature: 'cos(n)', parameters: [{ label: 'n', documentation: 'An angle in radians.' }], documentation: 'Returns the cosine as a decimal number. Non-finite results are friendly errors.' },
+  tan: { signature: 'tan(n)', parameters: [{ label: 'n', documentation: 'An angle in radians.' }], documentation: 'Returns the tangent as a decimal number. Non-finite results are friendly errors.' },
+  log: { signature: 'log(n)', parameters: [{ label: 'n', documentation: 'A positive number.' }], documentation: 'Returns the natural logarithm as a decimal number. Non-finite results are friendly errors.' },
+  exp: { signature: 'exp(n)', parameters: [{ label: 'n', documentation: 'A number.' }], documentation: 'Returns e raised to the given power as a decimal number. Non-finite results are friendly errors.' },
+  clamp: { signature: 'clamp(value, low, high)', parameters: [{ label: 'value', documentation: 'The value to clamp.' }, { label: 'low', documentation: 'Minimum value.' }, { label: 'high', documentation: 'Maximum value.' }], documentation: 'Keeps value between low and high. The bounds must satisfy `low <= high`; whole-number arguments produce an `int`.' },
+  now: { signature: 'now()', parameters: [], documentation: 'Returns Unix time in seconds as a decimal number. It is not for cryptographic use.' }
 };
 
 const METHODS = {
@@ -267,8 +267,8 @@ const METHODS = {
   },
   contains: {
     signature: 'contains(item)',
-    parameters: [{ label: 'item', documentation: 'Text piece, positional dictionary item, or keyed dictionary key.' }],
-    documentation: 'Returns `true` when text contains a piece, a positional dictionary contains an item, or a keyed dictionary contains a key.'
+    parameters: [{ label: 'item', documentation: 'Text piece, list or positional dictionary item, or keyed dictionary key.' }],
+    documentation: 'Returns `true` when text contains a piece, a list or positional dictionary contains an equal item, or a keyed dictionary contains a key.'
   },
   cap: {
     signature: 'cap()',
@@ -292,23 +292,23 @@ const METHODS = {
   },
   count: {
     signature: 'count(item)',
-    parameters: [{ label: 'item', documentation: 'Text piece, positional dictionary item, or keyed dictionary key.' }],
-    documentation: 'Counts non-overlapping matches in text, matching items in a positional dictionary, or matching keys in a keyed dictionary.'
+    parameters: [{ label: 'item', documentation: 'Text piece, list or positional dictionary item, or keyed dictionary key.' }],
+    documentation: 'Counts non-overlapping matches in text, matching items in a list or positional dictionary, or matching keys in a keyed dictionary.'
   },
   find: {
     signature: 'find(item)',
-    parameters: [{ label: 'item', documentation: 'Text piece, positional dictionary item, or keyed dictionary key.' }],
-    documentation: 'Returns the 1-based position of the first match, or `-1` when it is absent.'
+    parameters: [{ label: 'item', documentation: 'Text piece, list or positional dictionary item, or keyed dictionary key.' }],
+    documentation: 'Returns the 1-based position of the first match, or `-1` when it is absent. For a keyed dictionary, the position is the key order.'
   },
   add: {
     signature: 'add(item)',
     parameters: [{ label: 'item', documentation: 'Value to append.' }],
-    documentation: 'Appends one item to a positional dictionary and changes it in place. Keyed dictionaries use `dictionary[key] = value;`.'
+    documentation: 'Appends one item to a list or positional dictionary and changes it in place. Keyed dictionaries use `dictionary[key] = value;`.'
   },
   remove: {
     signature: 'remove(item)',
     parameters: [{ label: 'item', documentation: '1-based or negative position, or a key for a keyed dictionary.' }],
-    documentation: 'Removes one positional item or one keyed entry and changes the dictionary in place.'
+    documentation: 'Removes one list item, positional dictionary item, or keyed entry and changes the value in place. Lists return the removed item; dictionaries return `null`.'
   },
   'file.create': {
     signature: 'file.create(name, contents?)',
@@ -338,19 +338,19 @@ const METHODS = {
     parameters: [],
     documentation: 'Reads a file path as UTF-8 text up to 64 MiB. Refuses folders. Needs the `filesystem` permission in exported apps.'
   },
-  insert: { signature: 'insert(position, value)', parameters: [{ label: 'position', documentation: '1-based insertion position.' }, { label: 'value', documentation: 'Value to insert.' }], documentation: 'Inserts a value into a list.' },
-  pop: { signature: 'pop()', parameters: [], documentation: 'Removes and returns the final list item.' },
-  sort: { signature: 'sort()', parameters: [], documentation: 'Sorts a list in place.' },
-  sum: { signature: 'sum()', parameters: [], documentation: 'Returns the sum of numeric list items.' },
-  keys: { signature: 'keys()', parameters: [], documentation: 'Returns a list of keyed dictionary keys.' },
-  values: { signature: 'values()', parameters: [], documentation: 'Returns a list of keyed dictionary values.' },
-  enumerate: { signature: 'enumerate()', parameters: [], documentation: 'Returns 1-based index/value pairs for a list or dictionary.' },
-  split: { signature: 'split(separator)', parameters: [{ label: 'separator', documentation: 'Text separator.' }], documentation: 'Splits text into a list.' },
-  join: { signature: 'join(separator?)', parameters: [{ label: 'separator?', documentation: 'Optional text separator.' }], documentation: 'Joins list or dictionary values into text.' },
-  trim: { signature: 'trim()', parameters: [], documentation: 'Removes leading and trailing whitespace.' },
-  replace: { signature: 'replace(old, new)', parameters: [{ label: 'old', documentation: 'Text to replace.' }, { label: 'new', documentation: 'Replacement text.' }], documentation: 'Returns text with all matches replaced.' },
-  starts_with: { signature: 'starts_with(prefix)', parameters: [{ label: 'prefix', documentation: 'Expected beginning text.' }], documentation: 'Returns whether text starts with prefix.' },
-  ends_with: { signature: 'ends_with(suffix)', parameters: [{ label: 'suffix', documentation: 'Expected ending text.' }], documentation: 'Returns whether text ends with suffix.' }
+  insert: { signature: 'insert(position, value)', parameters: [{ label: 'position', documentation: '1-based position, or negative to count from the end.' }, { label: 'value', documentation: 'Value to insert.' }], documentation: 'Inserts a value before a list position and changes the list in place.' },
+  pop: { signature: 'pop()', parameters: [], documentation: 'Removes and returns the final list item. An empty list is a friendly error.' },
+  sort: { signature: 'sort()', parameters: [], documentation: 'Sorts a list containing only numbers or only text in place. Mixed or other item types are a friendly error.' },
+  sum: { signature: 'sum()', parameters: [], documentation: 'Sums a list containing only numbers and returns the number sum. Mixed types or overflow are friendly errors.' },
+  keys: { signature: 'keys()', parameters: [], documentation: 'Returns a list of keys from a keyed dictionary in insertion order. Positional dictionaries reject it.' },
+  values: { signature: 'values()', parameters: [], documentation: 'Returns a list of values from a keyed dictionary in insertion order. Positional dictionaries reject it.' },
+  enumerate: { signature: 'enumerate()', parameters: [], documentation: 'Returns a list of two-item positional dictionaries: `[index, value]` with a 1-based index for lists and positional dictionaries, or `[key, value]` for keyed dictionaries.' },
+  split: { signature: 'split(separator)', parameters: [{ label: 'separator', documentation: 'Text separator. An empty separator splits into characters.' }], documentation: 'Splits text into a list of text pieces.' },
+  join: { signature: 'join(separator?)', parameters: [{ label: 'separator?', documentation: 'Optional text separator; empty by default.' }], documentation: 'Joins list items, positional dictionary values, or keyed dictionary keys into text.' },
+  trim: { signature: 'trim()', parameters: [], documentation: 'Removes leading and trailing whitespace from text.' },
+  replace: { signature: 'replace(old, new)', parameters: [{ label: 'old', documentation: 'Text to replace.' }, { label: 'new', documentation: 'Replacement text.' }], documentation: 'Returns text with every occurrence of old replaced by new.' },
+  starts_with: { signature: 'starts_with(prefix)', parameters: [{ label: 'prefix', documentation: 'Expected beginning text.' }], documentation: 'Returns whether text starts with the text prefix.' },
+  ends_with: { signature: 'ends_with(suffix)', parameters: [{ label: 'suffix', documentation: 'Expected ending text.' }], documentation: 'Returns whether text ends with the text suffix.' }
 };
 
 const FILE_METHODS = ['create', 'trash'];
@@ -596,6 +596,22 @@ function parseDocument(text) {
       continue;
     }
 
+    const typeMatch = /^(\s*)(record|enum)\s+([\p{L}_][\p{L}\p{N}_]*)\s*:/u.exec(raw);
+    if (typeMatch) {
+      const typeName = typeMatch[3];
+      definitions.push({
+        name: typeName,
+        kind: typeMatch[2],
+        line,
+        character: raw.indexOf(typeName, typeMatch[1].length),
+        indent,
+        signature: original.trim(),
+        scope: null,
+        functionIndex: null
+      });
+      continue;
+    }
+
     let match = /^(\s*)const\s+(dict|path)\s+([\p{L}_][\p{L}\p{N}_]*)\b/u.exec(raw);
     let kind = 'constant';
     let name = null;
@@ -613,9 +629,9 @@ function parseDocument(text) {
       }
     }
     if (!name) {
-      match = /^(\s*)(dict|path)\s+([\p{L}_][\p{L}\p{N}_]*)\b/u.exec(raw);
+      match = /^(\s*)(dict|path|list)\s+([\p{L}_][\p{L}\p{N}_]*)\b/u.exec(raw);
       if (match) {
-        kind = match[2] === 'dict' ? 'dictionary' : 'path';
+        kind = match[2] === 'dict' ? 'dictionary' : match[2] === 'path' ? 'path' : 'list';
         name = match[3];
         nameCharacter = raw.indexOf(name, match[1].length);
       }

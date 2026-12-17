@@ -67,8 +67,7 @@ the scheduled fuzz workflow runs the libFuzzer targets on its weekly cadence.
       published asset. Document or eliminate the current `v26.51` mismatch.
 - [x] Sign release checksums, publish an SBOM, and document reproducible builds.
 - [x] Add a versioning, support, and deprecation policy.
-- [x] Give the installer source under `installer/` its own release checklist or CI
-      and include it in MIT licensing.
+- [x] Keep installer releases under the separate installer project and its own checklist.
 - [x] Add `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, and issue/PR
       templates.
 
@@ -90,7 +89,7 @@ and assets match, and a new contributor can find the rules.
 - [ ] Add lexical closures and nested functions with captured mutable variables.
 - [x] Add recoverable `try`/`catch` errors with message, line, kind, and stack.
 - [ ] Add a conformance suite for the new syntax and semantics.
-- [ ] Update the specification and tutorial for every change.
+- [x] Update the specification and tutorial for every change.
 
 **Done when:** a multi-file program can be split into libraries, pass functions
 around, and recover from errors without restarting the process.
@@ -106,17 +105,22 @@ data.
       `dict` for keyed data, with 26.x dictionary compatibility.
 - [x] Add records and enums with pattern matching. Classes and inheritance remain
       out of scope.
-- [ ] Expand the text library: indexing, slicing, `split`, `join`, `trim`,
-      `replace`, `starts_with`, `ends_with`, and formatting/interpolation.
-- [ ] Expand the collection library: `sort`, `map`, `filter`, `reduce`, `sum`,
-      `keys`, `values`, and `enumerate`.
-- [ ] Expand numbers: trig, log, exp, constants, formatting, and safe conversion
-      rules. Decide whether big integers or decimals belong in 1.0.
+- [x] Add text library methods: `split`, `join`, `trim`, `replace`,
+      `starts_with`, and `ends_with`.
+- [ ] Add text indexing, slicing, and formatting/interpolation.
+- [x] Add list and dictionary library methods: `sort`, `sum`, `keys`, `values`,
+      and `enumerate`.
+- [ ] Add list `map`, `filter`, and `reduce` after closures are implemented.
+- [x] Add numeric functions: `sin`, `cos`, `tan`, `log`, `exp`, `clamp`, and
+      `now`.
+- [ ] Add numeric constants, formatting, and safe conversion rules. Decide
+      whether big integers or decimals belong in 1.0.
 - [ ] Add date/time, program arguments, and environment access.
 - [ ] Add the rest of the filesystem operations: append, mkdir, rename, copy,
       permanent delete, and metadata, each behind an explicit permission where
       needed.
-- [ ] Add a conformance suite and update the specification for every feature.
+- [ ] Add a conformance suite for every Phase 2 feature and update the
+      specification for every feature.
 
 **Done when:** a roughly 1,000-line program can model real data with lists,
 records, enums, text, dates, and files without external libraries.
@@ -253,13 +257,13 @@ These are deliberate boundaries, not forgotten features:
 
 ## Immediate queue
 
-1. Fix the self-referential dictionary crash.
-2. Add Turtly call stacks to errors.
-3. Add fuzz targets and run them in CI.
-4. Publish `docs/limitations.md`.
-5. Add project governance files and release checklists.
-6. Write the language RFC for modules, collections, types, and errors.
-7. Implement modules and multi-file projects.
-8. Implement first-class functions and closures.
-9. Implement recoverable errors.
-10. Build the REPL and language-server diagnostics.
+1. Add lexical closures and nested functions with captured mutable variables.
+2. Add list `map`, `filter`, and `reduce` on top of closures.
+3. Add text indexing, slicing, and formatting/interpolation.
+4. Complete numeric constants, formatting, and safe conversion rules.
+5. Add date/time, program arguments, and environment access.
+6. Add the remaining permission-gated filesystem operations.
+7. Build the conformance suite for modules, collections, records, enums, and
+   the standard library.
+8. Build the REPL, formatter, linter, test runner, language server, and debug
+   adapter.

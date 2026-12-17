@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::fmt;
@@ -349,7 +349,49 @@ pub struct Closure {
     pub captures: Rc<RefCell<Vec<Value>>>,
 }
 
-pub type RecordFields = Rc<RefCell<Vec<(Rc<str>, Value)>>>;
+#[derive(Debug)]
+pub struct ListValue {
+    pub items: RefCell<Vec<Value>>,
+    pub readonly: Cell<bool>,
+}
+
+#[derive(Debug)]
+pub struct RecordValue {
+    pub name: Rc<str>,
+    pub fields: RefCell<Vec<(Rc<str>, Value)>>,
+    pub readonly: Cell<bool>,
+}
+
+pub type ListRef = Rc<ListValue>;
+pub type RecordRef = Rc<RecordValue>;
+
+impl ListValue {
+    fn freeze(&self, seen: &mut HashSet<usize>) {
+        if !seen.insert(self as *const Self as usize) {
+            return;
+        }
+        self.readonly.set(true);
+        if let Ok(items) = self.items.try_borrow() {
+            for item in items.iter() {
+                item.freeze(seen);
+            }
+        }
+    }
+}
+
+impl RecordValue {
+    fn freeze(&self, seen: &mut HashSet<usize>) {
+        if !seen.insert(self as *const Self as usize) {
+            return;
+        }
+        self.readonly.set(true);
+        if let Ok(fields) = self.fields.try_borrow() {
+            for (_, value) in fields.iter() {
+                value.freeze(seen);
+            }
+        }
+    }
+}
 
 #[derive(Clone)]
 pub enum Value {
@@ -361,8 +403,8 @@ pub enum Value {
     Path(Rc<str>),
     Dict(DictRef),
     Closure(Rc<Closure>),
-    List(Rc<RefCell<Vec<Value>>>),
-    Record { name: Rc<str>, fields: RecordFields },
+    List(ListRef),
+    Record(RecordRef),
     Enum { name: Rc<str>, case: Rc<str> },
 
     Range { start: i64, stop: i64 },
@@ -372,22 +414,10 @@ pub enum Value {
 
 #[derive(Debug, Clone)]
 pub enum IterValue {
-    Range {
-        next: Option<i64>,
-        stop: i64,
-    },
-    Dict {
-        items: DictRef,
-        index: usize,
-    },
-    List {
-        items: Rc<RefCell<Vec<Value>>>,
-        index: usize,
-    },
-    Text {
-        chars: Vec<char>,
-        index: usize,
-    },
+    Range { next: Option<i64>, stop: i64 },
+    Dict { items: DictRef, index: usize },
+    List { items: ListRef, index: usize },
+    Text { chars: Vec<char>, index: usize },
 }
 
 impl Value {
@@ -408,7 +438,10 @@ impl Value {
     }
 
     pub fn list(items: Vec<Value>) -> Self {
-        Value::List(Rc::new(RefCell::new(items)))
+        Value::List(Rc::new(ListValue {
+            items: RefCell::new(items),
+            readonly: Cell::new(false),
+        }))
     }
 
     pub fn record(name: impl Into<String>, fields: Vec<(impl Into<String>, Value)>) -> Self {
@@ -416,10 +449,11 @@ impl Value {
             .into_iter()
             .map(|(name, value)| (Rc::from(name.into()), value))
             .collect();
-        Value::Record {
+        Value::Record(Rc::new(RecordValue {
             name: Rc::from(name.into()),
-            fields: Rc::new(RefCell::new(fields)),
-        }
+            fields: RefCell::new(fields),
+            readonly: Cell::new(false),
+        }))
     }
 
     pub fn enum_value(name: impl Into<String>, case: impl Into<String>) -> Self {
@@ -435,16 +469,20 @@ impl Value {
     }
 
     fn freeze(&self, seen: &mut HashSet<usize>) {
-        let Value::Dict(dict) = self else {
-            return;
-        };
-        if !seen.insert(Rc::as_ptr(dict) as usize) {
-            return;
+        match self {
+            Value::Dict(dict) => {
+                if !seen.insert(Rc::as_ptr(dict) as usize) {
+                    return;
+                }
+                let Ok(mut dict) = dict.try_borrow_mut() else {
+                    return;
+                };
+                dict.freeze(seen);
+            }
+            Value::List(list) => list.freeze(seen),
+            Value::Record(record) => record.freeze(seen),
+            _ => {}
         }
-        let Ok(mut dict) = dict.try_borrow_mut() else {
-            return;
-        };
-        dict.freeze(seen);
     }
 
     pub fn int(n: i64) -> Self {
@@ -466,7 +504,7 @@ impl Value {
             Value::Path(_) => "path",
             Value::Dict(_) => "dictionary",
             Value::List(_) => "list",
-            Value::Record { .. } => "record",
+            Value::Record(_) => "record",
             Value::Enum { .. } => "enum",
             Value::Closure(_) => "function",
             Value::Range { .. } => "range",
@@ -482,8 +520,8 @@ impl Value {
             Value::Number(n) => Ok(n.truthy()),
             Value::Text(s) | Value::Path(s) => Ok(!s.is_empty()),
             Value::Dict(d) => Ok(!d.borrow().is_empty()),
-            Value::List(items) => Ok(!items.borrow().is_empty()),
-            Value::Record { fields, .. } => Ok(!fields.borrow().is_empty()),
+            Value::List(items) => Ok(!items.items.borrow().is_empty()),
+            Value::Record(record) => Ok(!record.fields.borrow().is_empty()),
             Value::Enum { .. } => Ok(true),
             Value::Closure(_) => Ok(true),
             Value::Range { start, stop } => Ok(start <= stop),
@@ -503,30 +541,59 @@ impl Value {
             Value::Bool(b) => b.to_string(),
             Value::Text(s) | Value::Path(s) => s.to_string(),
             Value::Closure(_) => "<function>".to_string(),
-            Value::Record { name, fields } => match fields.try_borrow() {
-                Ok(fields) => format!(
-                    "{}({})",
-                    name,
-                    fields
-                        .iter()
-                        .map(|(field, value)| format!("{}: {}", field, value.display()))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                Err(_) => format!("{}(...)", name),
-            },
             Value::Enum { name, case } => format!("{}.{}", name, case),
-            Value::List(items) => match items.try_borrow() {
-                Ok(items) => format!(
-                    "[{}]",
-                    items
-                        .iter()
-                        .map(Value::display)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                Err(_) => "[...]".to_string(),
-            },
+            Value::List(items) => {
+                let key = Rc::as_ptr(items) as usize;
+                if depth >= 64 {
+                    return "[...]".to_string();
+                }
+                if !seen.insert(key) {
+                    return "<cycle>".to_string();
+                }
+                let text = match items.items.try_borrow() {
+                    Ok(items) => {
+                        let mut out = String::from("[");
+                        for (index, value) in items.iter().enumerate() {
+                            if index > 0 {
+                                out.push_str(", ");
+                            }
+                            out.push_str(&value.display_nested(seen, depth + 1));
+                        }
+                        out.push(']');
+                        out
+                    }
+                    Err(_) => "[...]".to_string(),
+                };
+                seen.remove(&key);
+                text
+            }
+            Value::Record(record) => {
+                let key = Rc::as_ptr(record) as usize;
+                if depth >= 64 {
+                    return format!("{}(...)", record.name);
+                }
+                if !seen.insert(key) {
+                    return "<cycle>".to_string();
+                }
+                let text = match record.fields.try_borrow() {
+                    Ok(fields) => {
+                        let mut out = format!("{}(", record.name);
+                        for (index, (field, value)) in fields.iter().enumerate() {
+                            if index > 0 {
+                                out.push_str(", ");
+                            }
+                            out.push_str(field);
+                            out.push_str(": ");
+                            out.push_str(&value.display_nested(seen, depth + 1));
+                        }
+                        out.push(')');
+                        out
+                    }
+                    Err(_) => format!("{}(...)", record.name),
+                };
+                seen.remove(&key);
+                text
+            }
             Value::Dict(items) => {
                 let key = Rc::as_ptr(items) as usize;
                 if depth >= 64 {
@@ -595,40 +662,47 @@ impl Value {
                     case: b_case,
                 },
             ) => a_name == b_name && a_case == b_case,
-            (
-                Value::Record {
-                    name: a_name,
-                    fields: a_fields,
-                },
-                Value::Record {
-                    name: b_name,
-                    fields: b_fields,
-                },
-            ) => {
-                if a_name != b_name {
+            (Value::Record(a), Value::Record(b)) => {
+                if Rc::ptr_eq(a, b) {
+                    return true;
+                }
+                if a.name != b.name {
                     return false;
                 }
-                match (a_fields.try_borrow(), b_fields.try_borrow()) {
+                let pair = (Rc::as_ptr(a) as usize, Rc::as_ptr(b) as usize);
+                if !seen.insert(pair) {
+                    return true;
+                }
+                let equal = match (a.fields.try_borrow(), b.fields.try_borrow()) {
                     (Ok(a), Ok(b)) if a.len() == b.len() => {
                         a.iter()
                             .zip(b.iter())
                             .all(|((a_name, a_value), (b_name, b_value))| {
-                                a_name == b_name && a_value.equals(b_value)
+                                a_name == b_name && a_value.equals_nested(b_value, seen, depth + 1)
                             })
                     }
                     _ => false,
-                }
+                };
+                seen.remove(&pair);
+                equal
             }
             (Value::List(a), Value::List(b)) => {
                 if Rc::ptr_eq(a, b) {
                     return true;
                 }
-                match (a.try_borrow(), b.try_borrow()) {
-                    (Ok(a), Ok(b)) if a.len() == b.len() => {
-                        a.iter().zip(b.iter()).all(|(a, b)| a.equals(b))
-                    }
-                    _ => false,
+                let pair = (Rc::as_ptr(a) as usize, Rc::as_ptr(b) as usize);
+                if !seen.insert(pair) {
+                    return true;
                 }
+                let equal = match (a.items.try_borrow(), b.items.try_borrow()) {
+                    (Ok(a), Ok(b)) if a.len() == b.len() => a
+                        .iter()
+                        .zip(b.iter())
+                        .all(|(a, b)| a.equals_nested(b, seen, depth + 1)),
+                    _ => false,
+                };
+                seen.remove(&pair);
+                equal
             }
             (Value::Iterator(a), Value::Iterator(b)) => Rc::ptr_eq(a, b),
             _ => false,

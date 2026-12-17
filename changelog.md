@@ -1,43 +1,59 @@
 # Changelog
 
-## 26.51.2 — Phase 2 data and standard library
+## 26.51.2 — Modules, data types, and standard library
 
-### Added
+### Language foundation
 
-- Real `list` values with 1-based indexing, mutation, iteration, `add`, `insert`,
-  `remove`, `pop`, `sort`, `sum`, and keyed-dictionary compatibility.
-- `record` and `enum` declarations, constructors, enum values, field access, and
-  enum `match` patterns.
-- Text methods for `split`, `join`, `trim`, `replace`, `starts_with`, and
-  `ends_with`.
-- Numeric functions `sin`, `cos`, `tan`, `log`, `exp`, `clamp`, and `now`.
-
-### Remaining
-
-- Text indexing/slicing and formatting interpolation.
-- List `map`, `filter`, and `reduce` after closure capture frames are complete.
-- Date/time values, program arguments, environment access, and filesystem
-  append/mkdir/rename/copy/delete/metadata operations.
-
-## Next — Phase 1 language foundation
-
-### Implemented
-
-- Added module parsing and `compile_file` loading for explicit exported
-  top-level functions with relative paths, missing-module errors, and cycle
-  detection.
-- Added top-level function values: functions can be assigned, passed, stored,
-  and called through variables or dictionary entries.
+- Added module parsing and file loading for explicit exported top-level
+  functions with relative paths, missing-module errors, and cycle detection.
+- Added first-class top-level function values: functions can be assigned,
+  passed, stored, and called through variables or dictionary entries.
 - Added `try/catch` for runtime and host failures. The catch dictionary exposes
-  `message`, `line`, `kind`, and `stack`.
-- Added lexer, parser, AST, bytecode, compiler, VM, test, tutorial, specification,
-  and editor-completion groundwork for modules and recoverable errors.
+  `message`, `line`, `kind`, and `stack`; lexer, parser, compile, and
+  unresolved-name errors are not catchable.
+- Deferred nested functions and lexical closures with captured mutable
+  variables.
+
+### Data types and standard library
+
+- Added real ordered mutable `list` values with 1-based and negative indexing,
+  mutation, iteration, `add`, `insert`, `remove`, `pop`, `sort`, `sum`,
+  `contains`, `count`, `find`, and `enumerate`.
+- Added `record` declarations with positional constructors, mutable named
+  fields, deep `const` freezing, and cycle-safe display and equality.
+- Added `enum` declarations with namespaced values such as `Result.ok` and
+  enum `match` patterns; match exhaustiveness is not checked.
+- Added keyed dictionary `keys()` and `values()` returning lists;
+  `enumerate()` returns `[index, item]` pair dictionaries for lists and
+  positional dictionaries and `[key, value]` pairs for keyed dictionaries.
+- Added text methods `split`, `join`, `trim`, `replace`, `starts_with`, and
+  `ends_with`.
+- Added numeric functions `sin`, `cos`, `tan`, `log`, `exp`, `clamp`, and
+  `now`.
+- Added deep `const` freezing for dictionaries, lists, and records and made
+  list and record display and equality cycle-safe.
+- Reserved list `map`, `filter`, and `reduce` methods validate a function
+  argument and return a friendly runtime error until closures are implemented.
+
+### Editor extension 0.2.1
+
+- Extended syntax highlighting, snippets, completion, and hover documentation
+  for lists, records, enums, modules, `try/catch`, the expanded standard
+  library, and the new grammar keywords.
+- Updated the extension helpers, language tests, package metadata, README, and
+  changelog for the Phase 2 features.
+- The 0.2.1 VSIX is attached to the 26.51.2 release; install that file if the
+  Open VSX listing has not caught up.
 
 ### Remaining
 
-- Lexical closures and nested captured mutable variables.
-- Full module conformance and missing-export diagnostics.
-- Phase 1 conformance suite and final milestone release.
+- Lexical closures and nested functions with captured mutable variables.
+- List `map`, `filter`, and `reduce` after closures are implemented.
+- Text indexing, slicing, and formatting/interpolation.
+- Numeric constants, formatting, and safe conversion rules.
+- Date/time values, program arguments, environment access, and the remaining
+  filesystem operations.
+- Full module conformance and Phase 2 conformance suites.
 
 ## 26.51.1
 
@@ -195,10 +211,9 @@
 
 ### Repository and documentation
 
-- Kept the runtime and tooling public under the MIT License and added installer
-  source under `installer/` with the same repository license.
-- Moved installer-specific build and test automation out of the core runtime
-  workflows while keeping source and release guidance in this repository.
+- Kept the runtime and tooling public under the MIT License. Installer builds
+  and installer-specific automation remain outside this repository.
+- Installer-specific build and test automation remains outside core runtime CI.
 - Documented `turtly --update`, the universal installer, the release manifest,
   and checksum verification.
 - Added this changelog.

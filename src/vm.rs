@@ -7,7 +7,9 @@ use crate::bytecode::{
 use crate::error::{Error, ErrorKind, StackFrame};
 use crate::host::Host;
 use crate::limits::{MAX_CALL_DEPTH, MAX_DICT_ITEMS, MAX_TEXT_REPEAT_BYTES};
-use crate::value::{normalize_path, Closure, DictEntries, DictRef, IterValue, Number, Value};
+use crate::value::{
+    normalize_path, Closure, DictEntries, DictRef, IterValue, Number, RecordValue, Value,
+};
 
 #[inline(always)]
 fn compare_numbers(cmp: CompareOp, a: Number, b: Number) -> bool {
@@ -998,14 +1000,16 @@ impl<'a> Vm<'a> {
                 let mut parts = encoded.split('\u{1f}');
                 let record_name = parts.next().unwrap_or("Record").to_string();
                 let field_names = parts.collect::<Vec<_>>();
-                let mut record_fields = Vec::with_capacity(count);
-                for (field_name, value) in field_names.iter().zip(values) {
-                    record_fields.push((Rc::from((*field_name).to_string()), value));
-                }
-                self.stack.push(Value::Record {
+                let record_fields = field_names
+                    .iter()
+                    .zip(values)
+                    .map(|(field_name, value)| (Rc::from((*field_name).to_string()), value))
+                    .collect();
+                self.stack.push(Value::Record(Rc::new(RecordValue {
                     name: Rc::from(record_name),
-                    fields: Rc::new(RefCell::new(record_fields)),
-                });
+                    fields: RefCell::new(record_fields),
+                    readonly: std::cell::Cell::new(false),
+                })));
             }
             Op::MakeEnum { name, case } => {
                 let name = match self.program.constants.get(name as usize) {
@@ -1100,8 +1104,8 @@ impl<'a> Vm<'a> {
                 };
                 let receiver = self.pop();
                 match receiver {
-                    Value::Record { fields, .. } => {
-                        let fields = fields.try_borrow().map_err(|_| {
+                    Value::Record(record) => {
+                        let fields = record.fields.try_borrow().map_err(|_| {
                             self.runtime_error(line, "That record is busy being read.")
                         })?;
                         let value = fields
@@ -1126,6 +1130,44 @@ impl<'a> Vm<'a> {
                         ))
                     }
                 }
+            }
+            Op::FieldSet(field) => {
+                let field = match self.program.constants.get(field as usize) {
+                    Some(Constant::Text(field)) => field.clone(),
+                    _ => return Err(self.internal_error(line)),
+                };
+                let value = self.pop();
+                let receiver = self.pop();
+                let record = match receiver {
+                    Value::Record(record) => record,
+                    other => {
+                        return Err(self.runtime_error(
+                            line,
+                            format!(
+                                "A field can only be changed on a record, but I found {}.",
+                                article(other.type_name())
+                            ),
+                        ))
+                    }
+                };
+                if record.readonly.get() {
+                    return Err(self.runtime_error(
+                        line,
+                        "This record belongs to a constant, so it can't be changed.",
+                    ));
+                }
+                let mut fields = record
+                    .fields
+                    .try_borrow_mut()
+                    .map_err(|_| self.runtime_error(line, "That record is busy being changed."))?;
+                let Some((_, slot)) = fields.iter_mut().find(|(name, _)| name.as_ref() == &*field)
+                else {
+                    return Err(self.runtime_error(
+                        line,
+                        format!("That record has no field named `{field}`."),
+                    ));
+                };
+                *slot = value;
             }
             Op::IndexGet => {
                 let index = self.pop();
@@ -2135,11 +2177,17 @@ impl<'a> Vm<'a> {
                             ))
                         }
                     },
+                    Value::List(items) => {
+                        let items = items.items.try_borrow().map_err(|_| {
+                            self.runtime_error(line, "That list is busy being changed.")
+                        })?;
+                        items.iter().any(|item| item.equals(&left))
+                    }
                     other => {
                         return Err(self.runtime_error(
                             line,
                             format!(
-                                "`in` checks whether a value is inside a dictionary or a piece of text, but the right side is {}.",
+                                "`in` checks whether a value is inside a list, dictionary, or piece of text, but the right side is {}.",
                                 article(other.type_name())
                             ),
                         ))
@@ -2157,7 +2205,7 @@ impl<'a> Vm<'a> {
             other => Err(self.runtime_error(
                 line,
                 format!(
-                    "Only a dictionary can be indexed with `[...]`, but I found {}.",
+                    "Only a list or dictionary can be indexed with `[...]`, but I found {}.",
                     article(other.type_name())
                 ),
             )),
@@ -2184,7 +2232,7 @@ impl<'a> Vm<'a> {
                 return Err(self.runtime_error(
                     line,
                     format!(
-                        "A dictionary position must be a whole number, but I found {}.",
+                        "A list or dictionary position must be a whole number, but I found {}.",
                         article(other.type_name())
                     ),
                 ))
@@ -2193,7 +2241,7 @@ impl<'a> Vm<'a> {
         let Some(mut position) = number.as_i64() else {
             return Err(self.runtime_error(
                 line,
-                "A dictionary position must be a whole number, like 1 or -1.",
+                "A list or dictionary position must be a whole number, like 1 or -1.",
             ));
         };
         if position < 0 {
@@ -2203,10 +2251,10 @@ impl<'a> Vm<'a> {
         }
         if position < 0 || position >= len as i64 {
             let places = if len == 0 {
-                "This dictionary has no items.".to_string()
+                "This list or dictionary has no items.".to_string()
             } else {
                 format!(
-                    "This dictionary has {} item{} (positions 1 to {}).",
+                    "This list or dictionary has {} item{} (positions 1 to {}).",
                     len,
                     if len == 1 { "" } else { "s" },
                     len
@@ -2215,7 +2263,7 @@ impl<'a> Vm<'a> {
             return Err(self.runtime_error(
                 line,
                 format!(
-                    "There is no dictionary position {}. {places}",
+                    "There is no list or dictionary position {}. {places}",
                     number.text()
                 ),
             ));
@@ -2240,6 +2288,7 @@ impl<'a> Vm<'a> {
     fn index_get(&self, base: Value, index: Value, line: u32) -> Result<Value, Error> {
         if let Value::List(items) = base {
             let items = items
+                .items
                 .try_borrow()
                 .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
             let position = self.list_position(&index, items.len(), line)?;
@@ -2263,10 +2312,17 @@ impl<'a> Vm<'a> {
     }
 
     fn index_set(&self, base: Value, index: Value, value: Value, line: u32) -> Result<(), Error> {
-        if let Value::List(items) = base {
-            let mut items = items
+        if let Value::List(list) = base {
+            let mut items = list
+                .items
                 .try_borrow_mut()
                 .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
+            if list.readonly.get() {
+                return Err(self.runtime_error(
+                    line,
+                    "This list belongs to a constant, so it can't be changed.",
+                ));
+            }
             let position = self.list_position(&index, items.len(), line)?;
             items[position] = value;
             return Ok(());
@@ -2364,14 +2420,14 @@ impl<'a> Vm<'a> {
             Value::Path(_) => {
                 return Err(self.runtime_error(
                     line,
-                    "I can't loop over a path. Loop over its text with str(...), a dictionary, or range(a, b).",
+                    "I can't loop over a path. Loop over its text with str(...), a list, a dictionary, or range(a, b).",
                 ))
             }
             other => {
                 return Err(self.runtime_error(
                     line,
                     format!(
-                        "I can't loop over {}. Loop over a dictionary, text, or range(a, b).",
+                        "I can't loop over {}. Loop over a list, dictionary, text, or range(a, b).",
                         article(other.type_name())
                     ),
                 ))
@@ -2412,6 +2468,7 @@ impl<'a> Vm<'a> {
             }
             IterValue::List { items, index } => {
                 let items = items
+                    .items
                     .try_borrow()
                     .map_err(|_| self.runtime_error(line, "That list is busy being iterated."))?;
                 if *index >= items.len() {
@@ -2466,17 +2523,6 @@ impl<'a> Vm<'a> {
         args: Vec<Value>,
         line: u32,
     ) -> Result<Value, Error> {
-        if let Value::Record { fields, .. } = &receiver {
-            let fields = fields
-                .try_borrow()
-                .map_err(|_| self.runtime_error(line, "That record is busy being changed."))?;
-            if let Some((_, value)) = fields
-                .iter()
-                .find(|(field, _)| field.as_ref() == method.name())
-            {
-                return Ok(value.clone());
-            }
-        }
         match method {
             Method::Len => {
                 let len = match &receiver {
@@ -2489,6 +2535,7 @@ impl<'a> Vm<'a> {
                         })?
                         .len(),
                     Value::List(items) => items
+                        .items
                         .try_borrow()
                         .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?
                         .len(),
@@ -2504,7 +2551,7 @@ impl<'a> Vm<'a> {
                         return Err(self.runtime_error(
                             line,
                             format!(
-                                "`len()` counts characters in text, items in a dictionary, or values in a range, not {}.",
+                                "`len()` counts characters in text, items in a list or dictionary, or values in a range, not {}.",
                                 article(other.type_name())
                             ),
                         ))
@@ -2540,10 +2587,16 @@ impl<'a> Vm<'a> {
                             }
                         }))
                     }
+                    Value::List(items) => {
+                        let items = items.items.try_borrow().map_err(|_| {
+                            self.runtime_error(line, "That list is busy being changed.")
+                        })?;
+                        Ok(Value::Bool(items.iter().any(|item| item.equals(needle))))
+                    }
                     other => Err(self.runtime_error(
                         line,
                         format!(
-                            "`contains(...)` works on text or a dictionary, but I found {}.",
+                            "`contains(...)` works on text, a list, or a dictionary, but I found {}.",
                             article(other.type_name())
                         ),
                     )),
@@ -2620,10 +2673,17 @@ impl<'a> Vm<'a> {
                         };
                         Ok(Value::int(count as i64))
                     }
+                    Value::List(items) => {
+                        let items = items.items.try_borrow().map_err(|_| {
+                            self.runtime_error(line, "That list is busy being changed.")
+                        })?;
+                        let count = items.iter().filter(|item| item.equals(needle)).count();
+                        Ok(Value::int(count as i64))
+                    }
                     other => Err(self.runtime_error(
                         line,
                         format!(
-                            "`count(...)` works on text or a dictionary, but I found {}.",
+                            "`count(...)` works on text, a list, or a dictionary, but I found {}.",
                             article(other.type_name())
                         ),
                     )),
@@ -2667,10 +2727,21 @@ impl<'a> Vm<'a> {
                         };
                         Ok(Value::int(found))
                     }
+                    Value::List(items) => {
+                        let items = items.items.try_borrow().map_err(|_| {
+                            self.runtime_error(line, "That list is busy being changed.")
+                        })?;
+                        let found = items
+                            .iter()
+                            .position(|item| item.equals(needle))
+                            .map(|index| index as i64 + 1)
+                            .unwrap_or(-1);
+                        Ok(Value::int(found))
+                    }
                     other => Err(self.runtime_error(
                         line,
                         format!(
-                            "`find(...)` works on text or a dictionary, but I found {}.",
+                            "`find(...)` works on text, a list, or a dictionary, but I found {}.",
                             article(other.type_name())
                         ),
                     )),
@@ -2681,13 +2752,23 @@ impl<'a> Vm<'a> {
                     return Err(self.internal_error(line));
                 };
                 match receiver {
-                    Value::List(items) => {
-                        items
-                            .try_borrow_mut()
-                            .map_err(|_| {
-                                self.runtime_error(line, "That list is busy being changed.")
-                            })?
-                            .push(value.clone());
+                    Value::List(list) => {
+                        let mut items = list.items.try_borrow_mut().map_err(|_| {
+                            self.runtime_error(line, "That list is busy being changed.")
+                        })?;
+                        if list.readonly.get() {
+                            return Err(self.runtime_error(
+                                line,
+                                "This list belongs to a constant, so it can't be changed.",
+                            ));
+                        }
+                        if items.len() >= MAX_DICT_ITEMS {
+                            return Err(self.runtime_error(
+                                line,
+                                format!("A list can hold at most {MAX_DICT_ITEMS} items."),
+                            ));
+                        }
+                        items.push(value.clone());
                         Ok(Value::Null)
                     }
                     receiver => {
@@ -2701,7 +2782,7 @@ impl<'a> Vm<'a> {
                     return Err(self.internal_error(line));
                 };
                 match receiver {
-                    Value::List(items) => {
+                    Value::List(list) => {
                         let position = match index {
                             Value::Number(Number::Int(value)) => *value,
                             other => {
@@ -2714,9 +2795,15 @@ impl<'a> Vm<'a> {
                                 ))
                             }
                         };
-                        let mut items = items.try_borrow_mut().map_err(|_| {
+                        let mut items = list.items.try_borrow_mut().map_err(|_| {
                             self.runtime_error(line, "That list is busy being changed.")
                         })?;
+                        if list.readonly.get() {
+                            return Err(self.runtime_error(
+                                line,
+                                "This list belongs to a constant, so it can't be changed.",
+                            ));
+                        }
                         let index = if position < 0 {
                             items.len() as i64 + position
                         } else {
@@ -2814,8 +2901,8 @@ impl<'a> Vm<'a> {
                     }
                 };
                 match receiver {
-                    Value::List(items) => {
-                        let items = items.try_borrow().map_err(|_| {
+                    Value::List(list) => {
+                        let items = list.items.try_borrow().map_err(|_| {
                             self.runtime_error(line, "That list is busy being read.")
                         })?;
                         let text = items
@@ -2900,7 +2987,7 @@ impl<'a> Vm<'a> {
                 let (Some(position), Some(value)) = (args.first(), args.get(1)) else {
                     return Err(self.internal_error(line));
                 };
-                let Value::List(items) = receiver else {
+                let Value::List(list) = receiver else {
                     return Err(self.runtime_error(line, "`insert(...)` works on a list."));
                 };
                 let position = match position {
@@ -2915,9 +3002,16 @@ impl<'a> Vm<'a> {
                         ))
                     }
                 };
-                let mut items = items
+                let mut items = list
+                    .items
                     .try_borrow_mut()
                     .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
+                if list.readonly.get() {
+                    return Err(self.runtime_error(
+                        line,
+                        "This list belongs to a constant, so it can't be changed.",
+                    ));
+                }
                 let position = if position < 0 {
                     items.len() as i64 + position
                 } else {
@@ -2928,39 +3022,76 @@ impl<'a> Vm<'a> {
                         self.runtime_error(line, "That insert position is outside the list.")
                     );
                 }
+                if items.len() >= MAX_DICT_ITEMS {
+                    return Err(self.runtime_error(
+                        line,
+                        format!("A list can hold at most {MAX_DICT_ITEMS} items."),
+                    ));
+                }
                 items.insert(position as usize, value.clone());
                 Ok(Value::Null)
             }
             Method::ListPop => {
-                let Value::List(items) = receiver else {
+                let Value::List(list) = receiver else {
                     return Err(self.runtime_error(line, "`pop()` works on a list."));
                 };
-                let mut items = items
+                let mut items = list
+                    .items
                     .try_borrow_mut()
                     .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
+                if list.readonly.get() {
+                    return Err(self.runtime_error(
+                        line,
+                        "This list belongs to a constant, so it can't be changed.",
+                    ));
+                }
                 items
                     .pop()
                     .ok_or_else(|| self.runtime_error(line, "A pop() call found an empty list."))
             }
             Method::ListSort => {
-                let Value::List(items) = receiver else {
+                let Value::List(list) = receiver else {
                     return Err(self.runtime_error(line, "`sort()` works on a list."));
                 };
-                let mut items = items
+                let mut items = list
+                    .items
                     .try_borrow_mut()
                     .map_err(|_| self.runtime_error(line, "That list is busy being changed."))?;
-                items.sort_by(|a, b| match (a, b) {
-                    (Value::Number(a), Value::Number(b)) => a.text().cmp(&b.text()),
-                    (Value::Text(a), Value::Text(b)) => a.cmp(b),
-                    _ => a.display().cmp(&b.display()),
-                });
+                if list.readonly.get() {
+                    return Err(self.runtime_error(
+                        line,
+                        "This list belongs to a constant, so it can't be changed.",
+                    ));
+                }
+                let all_numbers = items.iter().all(|item| matches!(item, Value::Number(_)));
+                let all_text = items.iter().all(|item| matches!(item, Value::Text(_)));
+                if !all_numbers && !all_text {
+                    return Err(self.runtime_error(
+                        line,
+                        "`sort()` needs a list containing only numbers or only text.",
+                    ));
+                }
+                if all_numbers {
+                    items.sort_by(|a, b| match (a, b) {
+                        (Value::Number(a), Value::Number(b)) => {
+                            a.compare(*b).unwrap_or(std::cmp::Ordering::Equal)
+                        }
+                        _ => std::cmp::Ordering::Equal,
+                    });
+                } else {
+                    items.sort_by(|a, b| match (a, b) {
+                        (Value::Text(a), Value::Text(b)) => a.cmp(b),
+                        _ => std::cmp::Ordering::Equal,
+                    });
+                }
                 Ok(Value::Null)
             }
             Method::ListSum => {
-                let Value::List(items) = receiver else {
+                let Value::List(list) = receiver else {
                     return Err(self.runtime_error(line, "`sum()` works on a list."));
                 };
-                let items = items
+                let items = list
+                    .items
                     .try_borrow()
                     .map_err(|_| self.runtime_error(line, "That list is busy being read."))?;
                 let mut sum = Number::Int(0);
@@ -2975,47 +3106,79 @@ impl<'a> Vm<'a> {
                 }
                 Ok(Value::Number(sum))
             }
-            Method::ListKeys | Method::ListValues | Method::ListEnumerate => {
-                let Value::Dict(items) = receiver else {
-                    if matches!(method, Method::ListEnumerate) {
-                        let Value::List(items) = receiver else {
-                            return Err(self.runtime_error(
-                                line,
-                                "`enumerate()` works on a list or dictionary.",
-                            ));
-                        };
-                        let items = items.try_borrow().map_err(|_| {
-                            self.runtime_error(line, "That list is busy being read.")
-                        })?;
-                        let entries = items
-                            .iter()
-                            .enumerate()
-                            .map(|(index, value)| {
-                                Value::dict(vec![Value::int(index as i64 + 1), value.clone()])
-                            })
-                            .collect();
-                        return Ok(Value::list(entries));
+            Method::ListKeys | Method::ListValues => {
+                let dict = match receiver {
+                    Value::Dict(dict) => dict,
+                    other => {
+                        return Err(self.runtime_error(
+                            line,
+                            format!(
+                                "`{}` works on a keyed dictionary, but I found {}.",
+                                method.name(),
+                                article(other.type_name())
+                            ),
+                        ))
                     }
-                    return Err(
-                        self.runtime_error(line, "`keys()` and `values()` work on dictionaries.")
-                    );
                 };
-                let items = items
+                let items = dict
                     .try_borrow()
                     .map_err(|_| self.runtime_error(line, "That dictionary is busy being read."))?;
-                match (method, &items.entries) {
+                match (&method, &items.entries) {
                     (Method::ListKeys, DictEntries::Keyed(entries)) => Ok(Value::list(
                         entries.iter().map(|(key, _)| key.clone()).collect(),
                     )),
                     (Method::ListValues, DictEntries::Keyed(entries)) => Ok(Value::list(
                         entries.iter().map(|(_, value)| value.clone()).collect(),
                     )),
-                    (Method::ListKeys | Method::ListValues, DictEntries::List(values)) => {
-                        Ok(Value::list(values.clone()))
-                    }
+                    (_, DictEntries::List(_)) => Err(self.runtime_error(
+                        line,
+                        "`keys()` and `values()` need a keyed dictionary. Positional dictionaries are indexed by position.",
+                    )),
                     _ => Err(self.internal_error(line)),
                 }
             }
+            Method::ListEnumerate => match receiver {
+                Value::List(list) => {
+                    let items = list
+                        .items
+                        .try_borrow()
+                        .map_err(|_| self.runtime_error(line, "That list is busy being read."))?;
+                    let entries = items
+                        .iter()
+                        .enumerate()
+                        .map(|(index, value)| {
+                            Value::dict(vec![Value::int(index as i64 + 1), value.clone()])
+                        })
+                        .collect();
+                    Ok(Value::list(entries))
+                }
+                Value::Dict(dict) => {
+                    let items = dict.try_borrow().map_err(|_| {
+                        self.runtime_error(line, "That dictionary is busy being read.")
+                    })?;
+                    let entries = match &items.entries {
+                        DictEntries::List(values) => values
+                            .iter()
+                            .enumerate()
+                            .map(|(index, value)| {
+                                Value::dict(vec![Value::int(index as i64 + 1), value.clone()])
+                            })
+                            .collect(),
+                        DictEntries::Keyed(entries) => entries
+                            .iter()
+                            .map(|(key, value)| Value::dict(vec![key.clone(), value.clone()]))
+                            .collect(),
+                    };
+                    Ok(Value::list(entries))
+                }
+                other => Err(self.runtime_error(
+                    line,
+                    format!(
+                        "`enumerate()` works on a list or dictionary, but I found {}.",
+                        article(other.type_name())
+                    ),
+                )),
+            },
             Method::ListMap | Method::ListFilter | Method::ListReduce => {
                 let Some(function) = args.first() else {
                     return Err(self.internal_error(line));
@@ -3111,6 +3274,13 @@ impl<'a> Vm<'a> {
                             self.runtime_error(line, "That dictionary is busy being changed.")
                         })?
                         .len(),
+                    Value::List(items) => items
+                        .items
+                        .try_borrow()
+                        .map_err(|_| {
+                            self.runtime_error(line, "That list is busy being changed.")
+                        })?
+                        .len(),
                     Value::Range { start, stop } => {
                         if stop < start {
                             0
@@ -3123,7 +3293,7 @@ impl<'a> Vm<'a> {
                         return Err(self.runtime_error(
                             line,
                             format!(
-                                "`len(...)` counts characters in text, items in a dictionary, or values in a range, not {}.",
+                                "`len(...)` counts characters in text, items in a list or dictionary, or values in a range, not {}.",
                                 article(other.type_name())
                             ),
                         ))

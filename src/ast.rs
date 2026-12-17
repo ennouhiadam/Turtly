@@ -204,6 +204,11 @@ pub enum StmtKind {
         index: Expr,
         value: Expr,
     },
+    FieldSet {
+        receiver: Expr,
+        field: String,
+        value: Expr,
+    },
     If {
         branches: Vec<(Expr, Vec<Stmt>)>,
         else_body: Option<Vec<Stmt>>,

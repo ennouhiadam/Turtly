@@ -85,11 +85,13 @@ Unknown keys are ignored.
 ## Editor support
 
 The VS Code and VSCodium extension lives in
-[editors/vscode](editors/vscode). Version 0.2.0 provides:
+[editors/vscode](editors/vscode). Version 0.2.1 provides:
 
-- TextMate syntax highlighting, snippets, and a Turtly file icon theme;
-- completion for keywords, built-ins, methods, functions, parameters, and local
-  variables, filtered by the current scope;
+- TextMate syntax highlighting, snippets, and a Turtly file icon theme covering
+  lists, records, enums, modules, `try/catch`, and the expanded standard
+  library;
+- completion and hover help for keywords, built-ins, methods, functions,
+  parameters, and local variables, filtered by the current scope;
 - hover help, signature help, go-to-definition, find references, rename,
   document symbols, folding, and scope-aware highlighting;
 - compile-time diagnostics from `turtly check` on a temporary copy of the
@@ -110,14 +112,14 @@ from the VSIX attached to a release, or by building it:
 ```sh
 cd editors/vscode
 python3 build_vsix.py
-code --install-extension dist/turtly-0.2.0.vsix
+code --install-extension dist/turtly-0.2.1.vsix
 ```
 
 For VSCodium, replace `code` with `codium`. When VSCodium is installed from
 Flatpak:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.2.0.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.2.1.vsix
 ```
 
 VSCodium searches Open VSX, not the Visual Studio Marketplace. Build and publish
@@ -204,8 +206,16 @@ enum Result:
 ```
 
 Text methods include `split`, `join`, `trim`, `replace`, `starts_with`, and
-`ends_with`. Numeric built-ins include `sin`, `cos`, `tan`, `log`, `exp`,
-`clamp`, and `now`.
+`ends_with`. Lists support `add`, `insert`, `remove`, `pop`, `sort` on
+numbers-only or text-only lists, `sum`, `contains`, `count`, `find`, and
+`enumerate`. Keyed dictionaries provide `keys()` and `values()` lists;
+positional dictionaries reject those keyed-only methods. Records use positional
+constructor values in field order, fields are read and written with dot syntax,
+and `const` deeply freezes reachable lists and records. Enum values are matched
+with patterns such as `case Result.ok:`. `map`, `filter`, and `reduce` are
+reserved until closures are implemented and currently return a friendly runtime
+error. Numeric built-ins include `sin`, `cos`, `tan`, `log`, `exp`, `clamp`, and
+`now`.
 
 ## Modules and first-class functions
 
@@ -332,8 +342,8 @@ tools/            release tooling such as the SBOM generator
 .github/          CI, fuzzing, and release workflows
 ```
 
-The desktop installer source is included in `installer/` and is covered by the
-MIT License. It has its own build and release process.
+The desktop installer is distributed separately and is not source code in
+this repository.
 
 ## Tests
 

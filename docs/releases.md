@@ -1,8 +1,8 @@
 # Release process and integrity
 
 This document explains how Turtly release assets are built and verified, what
-is published with each release, how to reproduce builds, and the installer
-source checklist.
+is published with each release, how to reproduce builds, and how the separate
+desktop installer is distributed.
 
 ## Source of truth and provenance
 
@@ -74,7 +74,7 @@ The installer verifies runtime and VSIX checksums before installing.
 release time:
 
 ```sh
-python3 tools/sbom.py --version 26.51.2 --extension 0.2.0 --commit <sha> \
+python3 tools/sbom.py --version 26.51.2 --extension 0.2.1 --commit <sha> \
   --toolchain "rustc <version>" --out turtly-26.51.2.sbom.cdx.json
 ```
 
@@ -157,7 +157,7 @@ To reproduce the VSIX and SBOM:
 python3 editors/vscode/build_vsix.py --out /tmp/turtly.vsix
 sha256sum /tmp/turtly.vsix
 SOURCE_DATE_EPOCH=0 python3 tools/sbom.py --version 26.51.2 \
-  --extension 0.2.0 --commit <tag commit> --toolchain "rustc <version>" \
+  --extension 0.2.1 --commit <tag commit> --toolchain "rustc <version>" \
   --out /tmp/turtly.sbom.cdx.json
 ```
 
@@ -186,10 +186,9 @@ SOURCE_DATE_EPOCH=0 python3 tools/sbom.py --version 26.51.2 \
 
 ## Installer release checklist
 
-The desktop installer source is maintained in `installer/` under this MIT
-repository. It is
-not built by this workflow, no license is granted for it here, and its own
-project must pass its tests before shipping.
+The desktop installer is distributed separately and is not source code in this
+repository. It is not built by this workflow, no license is granted for it
+here, and its own project must pass its tests before shipping.
 
 1. Confirm the installer reads `turtly-manifest.txt` from the latest GitHub
    release and does not embed a fixed runtime version.
@@ -204,23 +203,12 @@ project must pass its tests before shipping.
    editing `HKCU\Environment\Path`, and uninstall leaves the editor extension
    intact because the editor owns it.
 5. Check editor extension installation: run `codium` or `code` when present,
-   otherwise save the VSIX in Downloads. Verify optional Rust setup verifies
-   the rustup checksum.
+   otherwise save the VSIX in Downloads. Verify optional Rust setup checks the
+   rustup checksum.
 6. Recheck signing and notarization status. Do not claim macOS builds are
    notarized or Windows builds are signed unless that is true for the assets.
-7. Recheck glibc and platform wording against the release they install, and
-   update the installer's own documentation and changelog.
-
-## Installer source release checklist
-
-The installer source in `installer/` is covered by this repository's MIT
-License. Its published builds must be reproducible from the source commit and
-its own build instructions.
-
-1. Build and test the installer source from a clean checkout.
-2. Record the installer commit, runtime version, and editor version.
-3. Verify checksums before publishing and after download.
-4. Sign the checksum file and publish the signature and certificate.
-5. Test install, repair, update, and uninstall on every supported platform.
-6. Verify no secrets or credentials are bundled or written to logs.
-7. Update installer documentation and this repository's changelog together.
+7. Verify checksums before publishing and after download, sign the checksum
+   file, and publish the signature and certificate.
+8. Record the installer commit, runtime version, and editor version; verify no
+   secrets are bundled or written to logs; and update the installer's own
+   documentation and this repository's changelog together.

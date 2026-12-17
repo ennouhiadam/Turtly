@@ -317,7 +317,8 @@ else:
 ```
 
 Conditions use **truthiness**. These values are false: `false`, `null`, zero,
-empty text, an empty dictionary, and an empty range. Everything else is true.
+empty text, an empty path, an empty dictionary, an empty list, and an empty
+range. Everything else is true.
 That makes checks for empty text easy:
 
 ```turtly
@@ -394,8 +395,9 @@ classic exercise called FizzBuzz.
 
 ## 7. Lists with dictionaries
 
-Turtly has one collection type: the **dictionary**. A positional dictionary is
-written with square brackets and works like a list:
+Turtly uses dictionaries for positional and keyed collections. A **positional
+dictionary** is written with square brackets and works like an ordered list
+(Chapter 9 introduces the dedicated `list` type):
 
 ```turtly
 dict fruits = ["apple", "banana", "cherry"];
@@ -508,9 +510,16 @@ Use `list` for ordered mutable values:
 ```turtly
 list scores = [10, 20, 30];
 scores.add(40);
+scores.sort();
 output.nl(scores[1]);
 output.nl(scores.len());
+output.nl(scores.sum());
 ```
+
+Lists use 1-based indexes and provide `add`, `insert`, `remove`, `pop`, `sort`,
+`sum`, `contains`, `count`, `find`, and `enumerate`. `sort` accepts only numbers
+or only text, and `sum` accepts only numbers. A bare `[1, 2]` literal remains a
+positional dictionary; `list` creates the separate list type.
 
 Use `record` for named fields:
 
@@ -520,18 +529,36 @@ record User:
     age
 
 let user = User("Adam", 42);
+user.age = user.age + 1;
 output.nl(user.name);
+output.nl(user.age);
 ```
+
+A record constructor takes positional values in field order; named
+`name = value` arguments are rejected. Fields are read and changed with dot
+syntax, and `const` deeply freezes reachable lists and records.
 
 Use `enum` for named alternatives:
 
-```text
+```turtly
 enum Result:
     ok
     error
+
+let result = Result.ok;
+match result:
+    case Result.ok:
+        output.nl("ok");
+    case Result.error:
+        output.nl("error");
 ```
 
-A keyed dictionary still uses `dict` and `"key": value` pairs.
+Enum cases are namespaced under the enum, as in `Result.ok`, and `match`
+supports enum patterns such as `case Result.ok:`. Records and enums are not
+classes; enums are immutable values.
+
+A keyed dictionary still uses `dict` and `"key": value` pairs. On keyed
+dictionaries, `keys()` and `values()` return lists.
 
 ## 10. Functions
 
@@ -898,8 +925,12 @@ rename, symbols, folding, and two quick fixes. Install it from Open VSX or from
 the VSIX attached to a release.
 
 Turtly 26.51.2 is a console language. The windowed app layer is a design preview
-for a later release, not part of this version. Programs are single files, and
-functions cannot yet be passed around as values. The
+for a later release, not part of this version. Programs can import relative
+modules and pass top-level functions as values, and they can use real lists,
+records, and enums and catch runtime or host failures with `try/catch`. Nested
+functions, lexical closures, list `map`, `filter`, and `reduce`, text indexing,
+slicing, and formatting, date/time values, program arguments, environment
+access, and the remaining filesystem operations are not implemented yet. The
 [limitations page](docs/limitations.md) explains the full scope honestly.
 
 The best way to keep learning is to finish a program you would actually use.

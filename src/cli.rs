@@ -15,7 +15,7 @@ use crate::vm::{RunConfig, Vm};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn version_text() -> String {
-    VERSION.strip_suffix(".0").unwrap_or(VERSION).to_string()
+    VERSION.to_string()
 }
 
 pub fn entry() -> i32 {

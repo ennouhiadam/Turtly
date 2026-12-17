@@ -13,10 +13,11 @@ an issue or discussion before a large change so scope can be agreed first.
 - This repository is MIT licensed. By contributing, you agree your changes are
   provided under the same license. Do not add code or assets you cannot license
   under MIT.
-- The desktop installer source is in `installer/` and follows this repository's
-  MIT License. Do not add their code, secrets, or configuration here.
-- Follow the current roadmap scope in [roadmap.md](roadmap.md). Milestone 0 is
-  complete; ask before starting work planned for a later milestone.
+- The desktop installer is distributed separately and is not source code in
+  this repository. Do not add its code, secrets, or configuration here.
+- Follow the current roadmap scope in [roadmap.md](roadmap.md), including the
+  remaining Milestone 2 checklist; ask before starting work planned for a later
+  milestone.
 
 ## Development setup
 

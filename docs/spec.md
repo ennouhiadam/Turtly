@@ -14,7 +14,7 @@ see [documentation.md](../documentation.md). For what 26.51.2 does not do, see
 3. [Text values](#3-text-values)
 4. [Numbers](#4-numbers)
 5. [Names and keywords](#5-names-and-keywords)
-6. [Values and dictionaries](#6-values-and-dictionaries)
+6. [Values and collections](#6-values-and-collections)
 7. [Methods](#7-methods)
 8. [Casts](#8-casts)
 9. [Operators](#9-operators)
@@ -22,10 +22,12 @@ see [documentation.md](../documentation.md). For what 26.51.2 does not do, see
 11. [Statements](#11-statements)
 12. [Built-in functions](#12-built-in-functions)
 13. [Rounding](#13-rounding)
-14. [Errors](#14-errors)
-15. [Limits](#15-limits)
-16. [Execution model](#16-execution-model)
-17. [Worked example](#17-worked-example)
+14. [Lists, records, and enums](#14-lists-records-and-enums)
+15. [Modules, function values, and try/catch](#15-modules-function-values-and-trycatch)
+16. [Errors](#16-errors)
+17. [Limits](#17-limits)
+18. [Execution model](#18-execution-model)
+19. [Worked example](#19-worked-example)
 
 ## 1. Source files
 
@@ -48,7 +50,8 @@ several lines.
 The first non-empty line of a program must not be indented.
 
 A shebang line is not special. Programs are loaded as files by the command
-line, not executed directly by the operating system.
+line, not executed directly by the operating system. A file may import
+exported functions from other files with relative paths; see section 15.
 
 ## 2. Comments
 
@@ -127,10 +130,11 @@ Arithmetic follows these rules:
 A name starts with a Unicode alphabetic character or an underscore. It
 continues with Unicode alphanumeric characters or underscores.
 
-Hard keywords cannot be used as names: `let`, `path`, `dict`, `const`, `if`,
-`elif`, `else`, `while`, `for`, `in`, `func`, `return`, `break`, `continue`,
-`pass`, `stop`, `suppress`, `and`, `or`, `not`, `global`, and `null`. `true`
-and `false` are also reserved, and are accepted in any letter case.
+Hard keywords cannot be used as names: `let`, `path`, `dict`, `list`, `record`,
+`enum`, `const`, `if`, `elif`, `else`, `while`, `for`, `in`, `func`, `return`,
+`break`, `continue`, `pass`, `stop`, `suppress`, `try`, `catch`, `import`,
+`export`, `and`, `or`, `not`, `global`, and `null`. `true` and `false` are also
+reserved, and are accepted in any letter case.
 
 `match` and `case` are soft keywords. They start a match block only at the start
 of a statement and only in the shapes described below. They are still legal
@@ -147,7 +151,7 @@ anywhere is a friendly error that asks for `color`.
 
 Built-in function names cannot be redefined by a user function.
 
-## 6. Values and dictionaries
+## 6. Values and collections
 
 Turtly has these value types:
 
@@ -156,11 +160,17 @@ Turtly has these value types:
 - `int` and `float` numbers.
 - text.
 - paths.
-- dictionaries, the only collection type.
+- positional and keyed dictionaries.
+- lists.
+- records.
+- enums.
 - ranges, produced by `range(start, stop)`.
+- top-level functions, used as values.
 
-A variable that has been declared but not assigned yet is uninitialised.
-Reading it is a runtime error.
+There is no tuple, set, class, or inheritance type. A variable that has been
+declared but not assigned yet is uninitialised. Reading it is a runtime error.
+
+### Dictionaries
 
 Dictionaries are written with square brackets and hold any values. There are two
 literal shapes: positional dictionaries list values, and keyed dictionaries pair
@@ -216,9 +226,31 @@ and no brace-literal collection syntax.
 
 Iterating a positional dictionary yields its values. Iterating a keyed
 dictionary yields its keys. Two keyed dictionaries are equal when they contain
-the same key-value pairs, regardless of insertion order. A positional
+the same key-value pairs, regardless of insertion order. Positional dictionaries
+compare equal when they contain equal values in the same order. A positional
 dictionary displays as `[value, value]`; a keyed dictionary displays as
 `[key: value, key: value]`.
+
+### Lists
+
+A list is a separate ordered mutable collection declared with `list` and a
+positional `[ ]` literal. Lists returned by `split`, `keys`, `values`, and
+`enumerate` are also real lists:
+
+```turtly
+list fruits = ["apple", "grape"];
+fruits.add("pear");
+fruits[1] = "melon";
+output.nl(fruits);
+output.nl(fruits[-1]);
+```
+
+A bare `[1, 2]` literal remains a positional dictionary when it is not on the
+right side of a `list` declaration or returned by a built-in. Lists and
+positional dictionaries display with brackets but are different types and never
+compare equal to each other. See section 14 for list rules.
+
+### Paths
 
 A path value comes from `path name = expression;`. The right side must produce
 text. Backslashes become forward slashes, and repeated slashes collapse to one.
@@ -261,7 +293,7 @@ alone or followed by `/`. Exported apps need the `filesystem` permission in
   errors.
 
 `file.create` and `write` return `null`; `file.trash` returns `null`; `list`
-returns a dictionary; `read` returns text.
+returns a positional dictionary; `read` returns text.
 
 ## 7. Methods
 
@@ -270,27 +302,52 @@ and never change the original value:
 
 | Method | Works on | Result |
 | --- | --- | --- |
-| `len()` | text, path, dictionary, range | Character count, item count, or value count |
-| `contains(item)` | text or dictionary | `true` when the text contains a piece, the dictionary has the value at a position, or the keyed dictionary has the key |
+| `len()` | text, path, list, dictionary, range | Character count, item count, or range size |
+| `contains(item)` | text, list, dictionary | Text contains a text piece; list or positional dictionary contains an equal value; keyed dictionary contains a key |
 | `cap()` | text | First character uppercase, remaining characters lowercase |
 | `caps()` | text | The first letter of each word uppercase |
 | `up()` | text | All characters uppercase |
 | `low()` | text | All characters lowercase |
-| `count(item)` | text or dictionary | Number of non-overlapping matches, matching values, or matching keys |
-| `find(item)` | text or dictionary | 1-based character position, value position, or key position of the first match, or `-1` |
-| `add(item)` | positional dictionary | Appends one item and changes the dictionary |
-| `remove(item)` | dictionary | Removes one 1-based positional item or one keyed entry and changes the dictionary |
+| `count(item)` | text, list, dictionary | Number of non-overlapping text matches, matching values, or matching keyed keys |
+| `find(item)` | text, list, dictionary | 1-based position of the first match, or `-1` |
+| `add(item)` | list, positional dictionary | Appends one item and changes the value in place |
+| `insert(position, value)` | list | Inserts before a 1-based or negative position and changes the list |
+| `remove(item)` | list, dictionary | Removes one list item at a 1-based or negative position, one positional dictionary item, or one keyed entry; lists return the removed item, dictionaries return `null` |
+| `pop()` | list | Removes and returns the final item |
+| `sort()` | list of only numbers or only text | Sorts the list in place |
+| `sum()` | list | Sums numeric items and returns their number sum |
+| `keys()` | keyed dictionary | List of keys in insertion order |
+| `values()` | keyed dictionary | List of values in insertion order |
+| `enumerate()` | list, dictionary | List of two-item positional dictionaries: `[index, value]` for lists and positional dictionaries, or `[key, value]` for keyed dictionaries |
+| `split(separator)` | text | List of text pieces; an empty separator splits into characters |
+| `join(separator?)` | list, dictionary | Joins the list's values, a positional dictionary's values, or a keyed dictionary's keys, with an optional separator (empty by default) |
+| `trim()` | text | Removes leading and trailing whitespace |
+| `replace(old, new)` | text | Replaces every occurrence of `old` with `new` |
+| `starts_with(prefix)` | text | `true` when the text starts with the text `prefix` |
+| `ends_with(suffix)` | text | `true` when the text ends with the text `suffix` |
 | `file.create(name, contents?)` | path to a folder | Creates a file inside the folder |
 | `file.trash(name)` | path to a folder | Moves a file inside the folder to the trash |
 | `list()` | path to a folder | Sorted positional dictionary of entry names |
 | `write(contents)` | path to a file | Creates or replaces the file |
 | `read()` | path to a file | Reads UTF-8 text |
 
+`sort()` needs every item to be a number or every item to be text. A mixed list
+or a list with other types is a friendly error. Numeric lists sort by numeric
+value, so `[10, 2, 33, -4]` sorts to `[-4, 2, 10, 33]`. `sum()` needs only
+numbers and errors on overflow or mixed types. `keys()` and `values()` require a
+keyed dictionary; positional dictionaries use positions instead.
+
+`map(function)`, `filter(function)`, and `reduce(function)` are reserved list
+methods for a later release. They require closures and currently return a
+friendly runtime error instead of running.
+
 ```turtly
 output.nl("hello world".cap());
 output.nl("hello world".caps());
 output.nl("banana".count("an"));
 output.nl("banana".find("na"));
+output.nl("  Ada, Eve  ".trim().split(", ").join("|"));
+output.nl("banana".replace("a", "o"), "|", "Ada".starts_with("A"));
 dict fruits = ["apple", "grape"];
 fruits.add("pear");
 output.nl(fruits.contains("pear"));
@@ -326,7 +383,8 @@ decimal text such as `int("3.7")` is a friendly error that suggests
 
 Truthiness follows Python's shape, so `bool("false")` is `true` because the text
 is not empty. Only `bool("")`, `bool(0)`, `bool(0.0)`, `bool(null)`, and
-`bool(false)` are false.
+`bool(false)` are false. An empty list, empty path, empty dictionary, and empty
+range are false too.
 
 ## 9. Operators
 
@@ -348,7 +406,8 @@ A chained comparison such as `1 < 2 < 3` is a parse error; write
 `1 < 2 and 2 < 3`.
 
 `+` adds two numbers. If either side is text, a path, or a dictionary, `+`
-returns text made from the displayed forms. Other arithmetic requires numbers.
+returns text made from the displayed forms of both sides; use `str(...)` to join
+a list, record, or enum to other values. Other arithmetic requires numbers.
 `/` is ordinary division and rejects division by zero. `~/` is floor division.
 `%` is modulo with the same sign as the divisor. `**` is exponentiation and
 rejects a zero base with a negative exponent and a negative base with a
@@ -358,18 +417,21 @@ fractional exponent. Arithmetic results must be finite.
 other is a non-negative whole number. Text repetition may not exceed 64 MiB.
 
 `==` compares values. Numbers compare by numeric value across `int` and
-`float`; dictionaries compare deeply, and keyed dictionaries compare by
-key-value pairs regardless of insertion order. Other different types are
-unequal. `!=` is not-equal. A single `=` is only valid in a declaration or a
-named argument. Writing `=` in a condition is a friendly error that asks for
-`==`.
+`float`; dictionaries, lists, and records compare deeply, and keyed dictionaries
+compare by key-value pairs regardless of insertion order. Records also compare
+by record name and field order, names, and values. Enums compare equal when both
+enum name and case match. Lists and positional dictionaries are different types
+and are unequal. Cycles are handled safely in display and equality. Other
+different types are unequal. `!=` is not-equal. A single `=` is only valid in a
+declaration, an item or field assignment, or a named argument. Writing `=` in a
+condition is a friendly error that asks for `==`.
 
 Ordering comparisons work only between two numbers, two text values, or two
 paths.
 
-`in` tests whether a value is an item in a positional dictionary, whether a key
-exists in a keyed dictionary, or whether a piece of text appears inside text.
-`not in` is its negation.
+`in` tests whether a value is an item in a list or positional dictionary,
+whether a key exists in a keyed dictionary, or whether a piece of text appears
+inside text. `not in` is its negation.
 
 `and` and `or` return one of their operands and short-circuit. Their truthiness
 rules are:
@@ -377,8 +439,10 @@ rules are:
 - `null` is false.
 - `false` is false.
 - zero is false.
-- empty text, empty path, empty dictionary, and empty range are false.
-- everything else is true.
+- empty text, empty path, empty dictionary, empty list, and empty range are
+  false.
+- everything else is true, including non-empty lists and dictionaries, records,
+  enums, and functions.
 
 ## 10. Variables, constants, scope, and global
 
@@ -397,12 +461,18 @@ output.nl(CONFIG["retries"]);
 ```
 
 `const dict name = [ ];` requires a `[ ]` literal on the right side. A plain
-`const` may also hold a dictionary. `const path name = value;` declares a
-read-only path and normalises its right side as a path. Every dictionary
-reachable from a constant is deeply read-only, including dictionaries reached
-through nested items and other names that refer to the same dictionary. Changing
-any of them is a friendly runtime error. A constant inside a function is local
-to that function.
+`const` may also hold a dictionary, list, record, or any other value.
+`const path name = value;` declares a read-only path and normalises its right
+side as a path. Every dictionary, list, and record reachable from a constant is
+deeply read-only, including values reached through nested items, record fields,
+and other names that refer to the same object. Changing any of them is a
+friendly runtime error. A constant inside a function is local to that function.
+
+```turtly
+list items = [2, 1];
+const frozen = items;
+output.nl(frozen);
+```
 
 Inside a function, `let name = value;` makes a local variable, even when a
 global with the same name exists. A local hides the global for the rest of the
@@ -445,16 +515,31 @@ let score /= 2;
 output.nl(score);
 ```
 
-Only a dictionary item can be changed with a bare `=` after an index:
-`fruits[1] = "melon";`. To change an ordinary variable, use `let`. Constants
-cannot be changed after they are declared.
+A bare `=` after an index or record field changes that item or field:
+
+```turtly
+dict fruits = ["apple"];
+list values = [1, 2];
+record Point:
+    x
+    y
+
+fruits[1] = "pear";
+values[2] = 9;
+let point = Point(1, 2);
+point.x = 5;
+output.nl(fruits, "|", values, "|", point);
+```
+
+To change an ordinary variable, use `let`. Constants cannot be changed after
+they are declared.
 
 `path name = value;` declares a path variable. The value must be text. A path
 variable can be updated with another `path name = value;` declaration. The
-`dict` and `path` keywords choose how a value is created; they are not permanent
-types. A later `let` with the same name can bind a new value of any type, and a
-later `dict` or `path` declaration can replace it again. Use `const path` for a
-read-only path.
+`dict`, `list`, `path`, `record`, and `enum` keywords choose how a value is
+created; they are not permanent types. A later `let` with the same name can bind
+a new value of any type, and a later declaration can replace it again. Use
+`const path` for a read-only path.
 
 ## 11. Statements
 
@@ -502,8 +587,9 @@ for ch in "hé✌":
 
 `range(start, stop)` counts from `start` through `stop`, including both bounds.
 A `stop` smaller than `start` produces no iterations. Both arguments must be
-whole numbers. Ranges do not allocate a dictionary. Dictionary iteration reads
-items in order. Text iteration reads Unicode characters in order.
+whole numbers. Ranges do not allocate a collection. Lists and positional
+dictionaries iterate over their items in order; keyed dictionaries iterate over
+their keys in insertion order; text iterates Unicode characters in order.
 
 ### func, return, and arguments
 
@@ -516,9 +602,9 @@ output.nl(greet(name="Turtly", punct="?"));
 ```
 
 Functions are declared at the top level and may be called before their
-declaration. Arguments are passed by value, although dictionaries are shared
-references. Parameters may have defaults, and defaults must come after
-parameters without defaults.
+declaration. Arguments are passed by value, although dictionaries, lists, and
+records are shared references. Parameters may have defaults, and defaults must
+come after parameters without defaults.
 
 A call may use positional values, named values, or both. Positional values must
 come first. Missing, extra, duplicate, and unknown values are friendly compile
@@ -526,6 +612,11 @@ errors. A function with no `return` value, or a bare `return;`, produces `null`.
 
 Turtly permits recursion, but the VM stops after 1000 nested function calls.
 Source recursion does not consume the Rust call stack.
+
+Top-level functions are first-class values: assign them to variables, pass them
+to functions, store them in lists or dictionaries, and call them through those
+values. Dynamic calls use positional arguments only. Nested functions and
+lexical closures are not implemented.
 
 `call.name(...)` is an explicit call form. It is equivalent to `name(...)`.
 A user function cannot be named `call`, because `call.name()` is reserved.
@@ -545,8 +636,9 @@ match x:
 
 `match` compares its value with each `case` using `==`. A case may list several
 values separated by commas. `case _:` matches every value and must be the last
-case. Cases do not fall through. Values may be numbers, text, `true`, `false`,
-and `null`. If no case matches and there is no `_`, nothing happens.
+case. Cases do not fall through. Case values may be numbers, text, booleans,
+`null`, and enum values such as `case Result.ok:`. If no case matches and there
+is no `_`, nothing happens.
 
 ### pass, stop, break, continue
 
@@ -575,6 +667,11 @@ Syntax errors and lexer errors are never hidden.
 or the whole main program when used at the top level. It may appear anywhere in
 the body, including after code that it protects.
 
+### try, catch
+
+`try:` followed by `catch name:` recovers from runtime and host failures. See
+section 15 for details and the catch dictionary.
+
 ### One-line programs
 
 A semicolon separates statements. A line may contain any number of simple
@@ -602,7 +699,7 @@ output.nl();
 | `output(...)` | zero or more values | Writes displayed values separated by spaces |
 | `output.nl(...)` | zero or more values | Same as `output`, then a newline |
 | `input(prompt?)` | optional text prompt | Reads one line of text |
-| `len(value)` | text, path, dictionary, or range | Count as an `int` |
+| `len(value)` | text, path, list, dictionary, or range | Count as an `int` |
 | `str(value)` | any value | Displayed form as text |
 | `int(value)` | number or text | Whole number |
 | `float(value)` or `flt(value)` | number or text | Decimal number |
@@ -616,8 +713,15 @@ output.nl();
 | `range(start, stop)` | two whole numbers | Inclusive range value for `for` |
 | `round(n)` | number | Nearest whole number, as `int` |
 | `sleep(seconds)` | non-negative number | Pauses the program, then produces `null` |
-| `random(value)` | dictionary or text | One random item or character |
+| `random(value)` | positional dictionary, keyed dictionary, or text | One random item or character |
 | `random(a, b)` | two numbers | Random value between the bounds |
+| `sin(n)`, `cos(n)`, `tan(n)` | number of radians | Trigonometric value as `float` |
+| `log(n)` | positive number | Natural logarithm as `float` |
+| `exp(n)` | number | `e` raised to `n` as `float` |
+| `clamp(value, low, high)` | three numbers | `value` limited to the range from `low` to `high` |
+| `now()` | no arguments | Unix time in seconds as `float` |
+
+Built-in functions do not accept named arguments.
 
 `output` separates adjacent values with a single space. It adds no newline
 unless `output.nl` is used. Zero arguments produce no output for `output` and a
@@ -630,17 +734,24 @@ permission, in which case input raises a friendly runtime error.
 
 `random(dictionary)` picks one value from a positional dictionary or one value
 from a keyed dictionary. `random(text)` picks one character.
-`random(a, b)` includes both whole-number bounds. If either bound is a decimal
-number, the result is a decimal number. The first bound must be no bigger than
-the second. Randomness uses a clock- and process-seeded generator built from the
-Rust standard library. It is suitable for games and examples, not for passwords
-or security tokens.
+`random(a, b)` includes both bounds. If either bound is a decimal number, the
+result is a decimal number. The first bound must be no bigger than the second.
+Randomness uses a clock- and process-seeded generator built from the Rust
+standard library. It is suitable for games and examples, not for passwords or
+security tokens.
 
 `sleep(seconds)` blocks the program for that many seconds, including fractional
 seconds, and produces `null`. It rejects negative, non-finite, and overflowing
 durations with friendly runtime errors. Sleeping does not release the terminal,
 so it is meant for short pauses and animation-like output, not long waits in an
 interactive program.
+
+`sin`, `cos`, `tan`, `log`, and `exp` accept a finite number and return a finite
+`float`; values with no finite result, such as `log(0)` or `exp(1000)`, are
+friendly runtime errors. `clamp(value, low, high)` needs `low <= high`, returns
+an `int` when all three arguments are whole numbers, and a `float` otherwise.
+`now()` reads the host clock and returns Unix seconds as a `float`; it is not
+deterministic and is not for cryptographic use.
 
 ## 13. Rounding
 
@@ -662,26 +773,41 @@ shortest correct decimal representation, so `0.29[cut:2]` remains `0.29` and
 `2.00[cut:2]` displays as `2`. The decimal count must be a whole number from 0
 to 1000. `near` and `cut` are only valid in this position inside `round(...)`.
 
-## 14. Lists, records, enums, and Phase 2 values
+## 14. Lists, records, and enums
 
 ### Lists
 
-A list is a separate ordered mutable value:
+A list is a separate ordered mutable collection with 1-based indexing:
 
 ```turtly
 list values = [1, 2, 3];
 values.add(4);
 output.nl(values[1]);
+output.nl(values);
 ```
 
-Indexes are 1-based and negative indexes count from the end. `len`, `add`,
-`insert`, `remove`, `pop`, `sort`, `sum`, `keys`, `values`, and `enumerate` are
-available according to the receiver type. Positional dictionaries remain
-compatible 26.x values but are not lists.
+Rules:
+
+- `list name = [literal];` requires a positional `[ ]` literal. Keyed
+  `key: value` pairs and non-literal right sides are compile errors.
+- A bare `[1, 2]` literal outside a `list` declaration remains a positional
+  dictionary for 26.x compatibility. Real lists also come from `split`,
+  `keys`, `values`, and `enumerate`.
+- Indexes are 1-based; negative indexes count from the end. Missing or
+  out-of-range indexes and non-whole-number indexes are friendly runtime errors.
+- `len`, `contains`, `count`, `find`, `add`, `insert`, `remove`, `pop`, `sort`,
+  `sum`, and `enumerate` work on lists as described in section 7.
+- Items and nested lists are mutable unless the list is reachable from a
+  `const`, which freezes it and everything reachable from it deeply.
+- Iterating a list yields its items in order. Display uses `[item, item]` with
+  cycle markers for cyclic references. Two lists are equal when they have equal
+  items in the same order; a list never equals a positional dictionary.
+- `map`, `filter`, and `reduce` are reserved for closures and currently return
+  a friendly runtime error.
 
 ### Records
 
-A record has named fields:
+A record has named fields and is declared with an indented field block:
 
 ```turtly
 record User:
@@ -689,32 +815,67 @@ record User:
     age
 
 let user = User("Adam", 42);
+user.age = user.age + 1;
 output.nl(user.name);
+output.nl(user);
 ```
 
-The constructor argument count and order match the declared fields.
+Rules:
+
+- A record declaration needs at least one field, and field names must be
+  unique.
+- `User(...)` constructs a record; the argument count must match the declared
+  field count, and arguments are matched in declaration order. Named arguments
+  are not part of the record contract.
+- `user.field` reads a field and `user.field = value` changes it, unless the
+  record is reachable from a `const`; then changing any field is a friendly
+  runtime error. Reading or writing an undeclared field is a friendly runtime
+  error.
+- A record displays as `Name(field: value, ...)`, with cycle-safe markers for
+  cyclic references. Records with the same name and the same field names, order,
+  and deeply equal values are equal; cycles compare safely.
+- Records are mutable reference values when assigned and passed as arguments.
+  They are not classes: there are no methods, inheritance, or dynamic dispatch.
+  Iterating a record is not supported.
 
 ### Enums
 
-An enum defines named cases:
+An enum defines named alternatives:
 
-```text
+```turtly
 enum Result:
     ok
     error
+
+let answer = Result.ok;
+match answer:
+    case Result.ok:
+        output.nl("ok");
+    case Result.error:
+        output.nl("error");
 ```
 
-Use `Result.ok` or `Result.error` and match the enum value with `case Result.ok`
-or `case Result.error`.
+Rules:
+
+- An enum declaration needs at least one case, and case names must be unique.
+- Cases are namespaced under the enum, as in `Result.ok` and `Result.error`.
+  Enum values may also be written with empty parentheses, such as `Result.ok()`.
+- An enum value is an opaque value, not a dictionary or integer. Two enum
+  values are equal only when both enum name and case match. Enum values display
+  as `Result.ok`.
+- `match` supports enum patterns such as `case Result.ok:`. A match with no
+  matching case and no `case _:` does nothing; enum matches are not checked for
+  exhaustiveness.
+- Enum values are immutable; `const` freezing does not change them.
 
 ## 15. Modules, function values, and try/catch
 
 ### Modules
 
-A file imports a module with `import "relative/path.trtl";`. The path is resolved
-against the importing file. Absolute paths are compile errors. A module is loaded
-once by canonical path. Missing modules, unreadable modules, repeated imports,
-and circular imports are compile errors.
+A file imports a module with `import "relative/path.trtl";`. The path is
+resolved against the importing file. Absolute paths are compile errors. A
+module is loaded once by canonical path. Missing modules, unreadable modules,
+repeated imports, and circular imports are compile errors.
 
 A module exports top-level functions explicitly:
 
@@ -723,8 +884,18 @@ export func double(value):
     return value * 2;
 ```
 
-The importing file calls the exported function by name. Module namespaces and
-package registries are not part of this milestone.
+The importing file calls the exported function by name:
+
+```text
+import "lib/math.trtl";
+output.nl(double(4));
+```
+
+Only `export func` declarations are exported. Module variables, records, enums,
+and non-exported functions are not available to importers. Module namespaces
+and package registries are not part of this milestone. `turtly run` and
+`turtly check` load modules relative to the program file; compiling a string
+without a source path does not load modules.
 
 ### Function values
 
@@ -739,7 +910,7 @@ let operation = double;
 output.nl(operation(4));
 ```
 
-Dynamic calls do not support named arguments. Nested functions and lexical
+Dynamic calls support positional arguments only. Nested functions and lexical
 captures are not implemented.
 
 ### Try/catch
@@ -751,9 +922,10 @@ catch error:
     output.nl(error["message"]);
 ```
 
-The catch name is a keyed dictionary with `message`, `line`, `kind`, and `stack`.
-Catchable failures are runtime and host failures. Lexer, parser, unresolved-name,
-and other compile errors cannot be caught. `stop` is not a catchable failure.
+The catch name is a keyed dictionary with text keys `message`, `line`, `kind`,
+and `stack`. `line` is an `int`, and `message`, `kind`, and `stack` are text.
+Catchable failures are runtime and host failures. Lexer, parser, compile, and
+unresolved-name errors cannot be caught. `stop` is not a catchable failure.
 Execution resumes after the catch block.
 
 ## 16. Errors
@@ -766,26 +938,31 @@ Errors never expose Rust backtraces or internal panics.
 Compilation rejects unknown variables, unknown functions, wrong argument
 counts, invalid assignment targets, unknown methods, and break or continue
 outside loops. Runtime rejects type mismatches, division by zero, out-of-range
-indexes, missing values, exceeded limits, and host I/O failures.
+indexes, missing keys or fields, exceeded limits, and host I/O failures.
 
 ## 17. Limits
 
 - Maximum parser nesting: 400.
 - Maximum nested function calls: 1000.
 - Maximum dictionary items: 10,000,000.
+- Maximum list items: 10,000,000.
 - Maximum text repetition result: 64 MiB.
+- Maximum file read: 64 MiB.
 - Maximum rounding precision: 1000.
 - Maximum arguments to `output` or `output.nl`: 255.
+- Maximum display depth: 64; maximum equality depth: 256.
+- Maximum runtime error stack frames shown: 20.
 
 Limits produce friendly errors, not aborts.
 
 ## 18. Execution model
 
 A program is lexed to tokens, parsed to an abstract syntax tree, compiled to
-bytecode, and executed by the virtual machine. The VM uses a value stack,
-heap-allocated frames for function calls, and superinstructions for common
-sequences. It does not walk the syntax tree and does not use Rust recursion to
-execute Turtly calls.
+bytecode, and executed by the virtual machine. Imported modules are loaded at
+compile time and their exported functions are compiled with the program. The VM
+uses a value stack, heap-allocated frames for function calls, and
+superinstructions for common sequences. It does not walk the syntax tree and
+does not use Rust recursion to execute Turtly calls.
 
 All program output, input prompts, suppressed-error reporting, and path file
 operations go through the `Host` trait. The VM itself has no direct terminal or
@@ -799,7 +976,7 @@ func fibonacci(n):
         return n;
     return fibonacci(n - 1) + fibonacci(n - 2);
 
-dict results = [];
+list results = [];
 for i in range(0, 9):
     results.add(fibonacci(i));
 

@@ -532,6 +532,38 @@ fn list_sort_and_sum_work() {
         "list values = [3, 1, 2];\nvalues.sort();\noutput.nl(values);\noutput.nl(values.sum());\n",
     );
     assert_eq!(out, "[1, 2, 3]\n6\n");
+    let out = run(
+        "list values = [10, 2, 33, -4];\nvalues.sort();\noutput.nl(values);\nlist words = [\"pear\", \"apple\", \"fig\"];\nwords.sort();\noutput.nl(words);\n",
+    );
+    assert_eq!(out, "[-4, 2, 10, 33]\n[apple, fig, pear]\n");
+    let e = err("list mixed = [1, \"two\"];\nmixed.sort();\n");
+    assert!(e.message.contains("only numbers or only text"));
+    let e = err("list mixed = [1, \"two\"];\noutput(mixed.sum());\n");
+    assert!(e.message.contains("only numbers"));
+}
+
+#[test]
+fn list_membership_methods_and_enumerate_work() {
+    let out = run(
+        "list values = [10, 20, 10];\noutput.nl(20 in values, \"|\", 99 not in values);\noutput.nl(values.contains(20), \"|\", values.count(10), \"|\", values.find(20), \"|\", values.find(99));\noutput.nl(values.enumerate());\noutput.nl(len(values), \"|\", values.len());\n",
+    );
+    assert_eq!(
+        out,
+        "true | true\ntrue | 2 | 2 | -1\n[[1, 10], [2, 20], [3, 10]]\n3 | 3\n"
+    );
+    let out = run(
+        "dict scores = [\"bob\": 2, \"alice\": 1];\noutput.nl(scores.keys());\noutput.nl(scores.values());\noutput.nl(scores.enumerate());\ndict items = [7, 8];\noutput.nl(items.enumerate());\n",
+    );
+    assert_eq!(
+        out,
+        "[bob, alice]\n[2, 1]\n[[bob, 2], [alice, 1]]\n[[1, 7], [2, 8]]\n"
+    );
+    let e = err("dict items = [7, 8];\nitems.keys();\n");
+    assert!(e.message.contains("keyed dictionary"));
+    let e = err("list values = [1];\nvalues.values();\n");
+    assert!(e.message.contains("keyed dictionary"));
+    let e = err("list values = [1];\nlet pairs = values.enumerate();\noutput(pairs[1][3]);\n");
+    assert!(e.message.contains("position 3"));
 }
 
 #[test]
@@ -544,6 +576,62 @@ fn numeric_standard_library_works() {
 fn record_and_enum_values_work() {
     let out = run("record User:\n    name\n    age\n\nlet user = User(\"Adam\", 42);\noutput.nl(user.name);\noutput.nl(user.age);\n\nenum Result:\n    ok\n    error\n\nlet answer = Result.ok;\nmatch answer:\n    case Result.ok:\n        output.nl(\"ok\");\n    case Result.error:\n        output.nl(\"error\");\n");
     assert_eq!(out, "Adam\n42\nok\n");
+}
+
+#[test]
+fn record_fields_can_be_changed() {
+    let out = run(
+        "record User:\n    name\n    age\n\nlet user = User(\"Adam\", 42);\nuser.name = \"Bob\";\nuser.age = user.age + 1;\noutput.nl(user.name);\noutput.nl(user);\n",
+    );
+    assert_eq!(out, "Bob\nUser(name: Bob, age: 43)\n");
+    let e = err("record User:\n    name\nlet user = User(\"Adam\");\nuser.age = 4;\n");
+    assert!(e.message.contains("no field named"));
+    let e = err("record User:\n    name\nlet user = User(\"Adam\");\nuser.name(1);\n");
+    assert!(e.message.contains("isn't a value method"));
+    let e = err("record User:\n    name\n    age\nlet user = User(name=\"Adam\", age=42);\n");
+    assert!(e.message.contains("positional values in field order"));
+    let e = err("output(\"  x  \".trim(\"x\"));\n");
+    assert!(e.message.contains("takes 0 values"));
+}
+
+#[test]
+fn constant_lists_and_records_are_deeply_read_only() {
+    let out = run(
+        "list items = [2, 1];\nconst frozen = items;\noutput.nl(frozen);\nrecord Box:\n    items\nlet box = Box(items);\nconst saved = box;\noutput.nl(saved.items);\n",
+    );
+    assert_eq!(out, "[2, 1]\n[2, 1]\n");
+    for program in [
+        "list items = [1, 2];\nconst frozen = items;\nfrozen[1] = 9;\n",
+        "list items = [1, 2];\nconst frozen = items;\nfrozen.add(3);\n",
+        "list items = [1, 2];\nconst frozen = items;\nfrozen.remove(1);\n",
+        "list items = [1, 2];\nconst frozen = items;\nfrozen.insert(1, 3);\n",
+        "list items = [1, 2];\nconst frozen = items;\nfrozen.pop();\n",
+        "list items = [2, 1];\nconst frozen = items;\nfrozen.sort();\n",
+    ] {
+        let e = err(program);
+        assert!(e.message.contains("constant"), "{}", e.message);
+    }
+    let e = err("record User:\n    name\nconst ADMIN = User(\"Ada\");\nADMIN.name = \"Bob\";\n");
+    assert!(e.message.contains("constant"));
+    let e = err("list items = [1];\nrecord Box:\n    items\nlet box = Box(items);\nconst saved = box;\nbox.items.add(2);\n");
+    assert!(e.message.contains("constant"));
+    let e = err("list items = [1];\nrecord Box:\n    items\nlet box = Box(items);\nconst saved = box;\nbox.items[1] = 9;\n");
+    assert!(e.message.contains("constant"));
+}
+
+#[test]
+fn cyclic_lists_and_records_display_and_compare_without_crashing() {
+    let out = run(
+        "list a = [];\na.add(a);\noutput.nl(a);\nlist b = [];\nb.add(b);\noutput.nl(a == b, \"|\", a == a);\nrecord Node:\n    next\nlet n = Node(null);\nn.next = n;\noutput.nl(n);\nlet m = Node(null);\nm.next = m;\noutput.nl(n == m, \"|\", n == n);\n",
+    );
+    assert_eq!(
+        out,
+        "[<cycle>]\ntrue | true\nNode(next: <cycle>)\ntrue | true\n"
+    );
+    let out = run(
+        "record Pair:\n    left\n    right\nlet a = Pair(1, 2);\nlet b = Pair(1, 2);\nlet c = Pair(2, 1);\noutput.nl(a == b, \"|\", a == c);\n",
+    );
+    assert_eq!(out, "true | false\n");
 }
 
 #[test]

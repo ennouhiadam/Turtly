@@ -1,6 +1,7 @@
 # Milestone 1 RFC: Modules, Closures, and Recoverable Errors
 
-Status: approved for implementation
+Status: implemented in 26.51.2 for modules and recoverable errors; lexical
+closures and capture frames are deferred.
 
 ## Goal
 
@@ -92,7 +93,7 @@ The catch variable is a keyed dictionary containing:
 
 - `message`: text
 - `line`: whole number
-- `kind`: text (`runtime`, `name`, or `host`)
+- `kind`: text (`runtime` or `host`)
 - `stack`: text
 
 Example:

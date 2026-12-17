@@ -59,8 +59,15 @@ builds up one idea at a time.
 ## What works today
 
 - Functions with defaults and named arguments, recursion, positional and keyed
-  dictionaries, constants, loops, `match`, and friendly errors with a runtime
-  call stack.
+  dictionaries, real `list` values, `record` and `enum` declarations, constants,
+  loops, `match`, and friendly errors with a runtime call stack.
+- Modules with relative imports, explicit exports for top-level functions,
+  first-class top-level function values, and recoverable `try/catch` errors.
+- Text methods `split`, `join`, `trim`, `replace`, `starts_with`, and
+  `ends_with`; list methods `add`, `insert`, `remove`, `pop`, `sort`, `sum`,
+  `contains`, `count`, `find`, and `enumerate`; keyed dictionary `keys()` and
+  `values()`; and numeric functions `sin`, `cos`, `tan`, `log`, `exp`, `clamp`,
+  and `now`.
 - A bytecode VM with no third-party runtime crates.
 - `run`, `check`, `new`, `install`, `export`, `info`, and `--update`.
 - Exports as a standalone binary, ZIP, tar.gz, AppImage, deb, rpm, or AUR
@@ -86,6 +93,7 @@ builds up one idea at a time.
 
 ## License
 
-The source, documentation, examples, packaging scripts, and desktop installer
-source are MIT licensed. The Turtly name and logos are brand assets; see
+The source, documentation, examples, and packaging scripts are MIT licensed.
+The desktop installer is distributed separately and is not source code in this
+repository. The Turtly name and logos are brand assets; see
 [trademarks.md](trademarks.md).

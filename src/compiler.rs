@@ -675,6 +675,16 @@ impl Compiler {
                 self.compile_expr(value, protected)?;
                 self.emit(Op::IndexSet, stmt.line);
             }
+            StmtKind::FieldSet {
+                receiver,
+                field,
+                value,
+            } => {
+                self.compile_expr(receiver, protected)?;
+                self.compile_expr(value, protected)?;
+                let constant = self.add_constant(Constant::Text(field.clone()));
+                self.emit(Op::FieldSet(constant), stmt.line);
+            }
             StmtKind::Global(_) => {}
             StmtKind::If {
                 branches,
@@ -1238,6 +1248,14 @@ impl Compiler {
                     return Ok(());
                 }
                 if let Some(fields) = self.record_fields.get(name).cloned() {
+                    if args.iter().any(|arg| arg.name.is_some()) {
+                        return Err(self.err(
+                            expr.line,
+                            format!(
+                                "Record `{name}` takes positional values in field order, without `name = value`."
+                            ),
+                        ));
+                    }
                     if args.len() != fields.len() {
                         return Err(self.err(
                             expr.line,
@@ -1298,6 +1316,14 @@ impl Compiler {
                     return Ok(());
                 }
                 if let Some(fields) = self.record_fields.get(name).cloned() {
+                    if args.iter().any(|arg| arg.name.is_some()) {
+                        return Err(self.err(
+                            expr.line,
+                            format!(
+                                "Record `{name}` takes positional values in field order, without `name = value`."
+                            ),
+                        ));
+                    }
                     if args.len() != fields.len() {
                         return Err(self.err(
                             expr.line,
@@ -1603,6 +1629,7 @@ impl Compiler {
             Some(Op::MakeList(count)) => 1 - (*count as isize),
             Some(Op::MakeKeyedDict(count)) => 1 - 2 * (*count as isize),
             Some(Op::IndexSet) => -3,
+            Some(Op::FieldSet(_)) => -2,
             _ => 0,
         };
         if effect < 0 {

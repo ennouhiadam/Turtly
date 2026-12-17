@@ -265,7 +265,8 @@ impl Method {
             | Method::StartsWith
             | Method::EndsWith => (1, 1),
             Method::Replace => (2, 2),
-            Method::Join | Method::Trim => (0, 1),
+            Method::Join => (0, 1),
+            Method::Trim => (0, 0),
             Method::FileCreate => (1, 2),
             Method::Contains
             | Method::Count
@@ -403,6 +404,7 @@ pub enum Op {
     ToPath,
     IndexGet,
     FieldGet(u32),
+    FieldSet(u32),
     IndexSet,
 
     MakeIter(u32),

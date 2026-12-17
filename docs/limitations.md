@@ -10,7 +10,15 @@ the tests or [spec.md](spec.md), treat it as a documentation bug and report it.
 Shipped and tested:
 
 - the Turtly language, lexer, parser, compiler, bytecode VM, friendly errors,
-  runtime call stacks, and cycle-safe dictionary display and equality;
+  runtime call stacks, and cycle-safe dictionary, list, and record display and
+  equality;
+- modules with relative imports and explicit top-level function exports,
+  first-class top-level function values, and recoverable `try/catch` errors;
+- real ordered mutable `list` values, `record` declarations, `enum`
+  declarations, and enum `match` patterns;
+- text methods `split`, `join`, `trim`, `replace`, `starts_with`, and
+  `ends_with`, plus numeric functions `sin`, `cos`, `tan`, `log`, `exp`,
+  `clamp`, and `now`;
 - the command line: `run`, `check`, `new`, `install`, `export`, `info`,
   `--update`, `--version`, and `--help`;
 - exports as an app binary, ZIP, tar.gz, AppImage, deb, rpm, and AUR recipe;
@@ -25,47 +33,51 @@ Not shipped in 26.51.2:
 - no windowed runtime, GPU windows, visual app builder, styling engine, or
   local save API; [app_syntax.md](app_syntax.md) is a design preview and its
   syntax is not accepted by the current compiler;
-- modules support explicit exported top-level functions and relative imports;
-- real `list` values and `record`/`enum` declarations are implemented for the
-  documented subset;
-  package registries and module namespaces are not available;
-- top-level functions may be passed, stored, and called as values; nested
-  functions and lexical captures are not yet implemented;
-- `try/catch` catches runtime and host failures; syntax and unresolved-name
-  compile errors are not catchable;
-- no classes, records, enums, or a stable package format.
+- only top-level functions can be exported from modules; package registries and
+  module namespaces are not available;
+- nested functions, lexical closures, and captured mutable variables are not
+  implemented; list `map`, `filter`, and `reduce` are reserved and return a
+  friendly runtime error until closures exist;
+- no text indexing, slicing, or formatting/interpolation; no date/time values
+  beyond the `now()` Unix-seconds number, program arguments, environment
+  access, or numeric constants and formatting rules;
+- `try/catch` catches runtime and host failures; lexer, parser, compile, and
+  unresolved-name errors cannot be caught;
+- no classes, inheritance, tuple, or set types, and no stable package format;
 - no REPL, formatter, linter, test runner, or debugger;
 - no network, process spawning, environment access, clipboard access, or
   threads in programs;
-- the desktop installer source is maintained in `installer/` under this
-  repository's MIT License.
+- the desktop installer is distributed separately and is not source code in
+  this repository.
 
 ## Language and runtime limits
 
-- Programs are single files. Functions are declared at the top level, may be
-  called before their declaration, and cannot be stored in variables or passed
-  as values.
-- Dictionaries are the only collection type. There is no separate list, tuple,
-  set, record, or enum type. Positional and keyed dictionaries cover both
-  ordered items and keyed lookup.
+- A program may be split across files with relative `import` statements and
+  explicitly exported top-level functions. Top-level functions are first-class
+  values and may be stored or passed. Nested functions and lexical closures are
+  not implemented, so functions cannot capture local variables.
+- Dictionaries, lists, records, and enums are distinct value types. Positional
+  and keyed dictionaries cover ordered items and keyed lookup, lists are
+  ordered mutable collections, records have named fields, and enums have named
+  cases. There is no tuple, set, class, or inheritance type.
 - Text is immutable and has no indexing or slicing. Repeated concatenation
   copies the growing text and is slower than Python, Lua, QuickJS, and Node.js
   in the published text benchmark. Repetition is limited to 64 MiB.
 - Whole numbers are signed 64-bit integers. Overflow is a friendly error that
   suggests `float(...)`; there are no big integers or decimal types.
 - The parser allows at most 400 nested levels. Calls nest at most 1000 deep. A
-  dictionary holds at most 10,000,000 items. Output accepts at most 255 values.
-  Rounding precision is at most 1000.
+  dictionary or list holds at most 10,000,000 items. Output accepts at most 255
+  values. Rounding precision is at most 1000.
 - Lookups of missing keys, out-of-range positions, division by zero, and
   uninitialised variables are runtime errors, not `null`. `suppress` catches
   runtime and unresolved-name failures one statement at a time, or for a whole
   function or main program with `suppress();`; it never hides syntax or lexer
-  errors.
-- Cyclic dictionaries are displayed with `<cycle>` markers and compared with
-  pair-cycle detection. Display stops at depth 64 and equality stops at depth
-  256, so extremely deep or cyclic structures may display `[...]` or compare
-  unequal rather than crash. There is no garbage collector for unreachable
-  cyclic dictionaries, although programs run once and exit.
+  errors. `try/catch` catches runtime and host failures, not compile errors.
+- Cyclic dictionaries, lists, and records are displayed with `<cycle>` markers
+  and compared with cycle detection. Display stops at depth 64 and equality
+  stops at depth 256, so extremely deep or cyclic structures may display
+  `[...]` or compare unequal rather than crash. There is no garbage collector
+  for unreachable cyclic collections, although programs run once and exit.
 - `random` is seeded from the clock and process and is suitable for games and
   examples, not passwords, tokens, or security decisions.
 - `sleep` blocks the single console thread. Long sleeps do not release the

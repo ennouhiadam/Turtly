@@ -27,7 +27,7 @@ fn sbom_records_release_metadata() {
             "--version",
             "26.51.2",
             "--extension",
-            "0.2.0",
+            "0.2.1",
             "--commit",
             "testcommit",
             "--toolchain",
@@ -57,7 +57,7 @@ component = data["metadata"]["component"]
 assert component["version"] == "26.51.2"
 properties = {item["name"]: item["value"] for item in component["properties"]}
 assert properties["source_commit"] == "testcommit"
-assert properties["extension_version"] == "0.2.0"
+assert properties["extension_version"] == "0.2.1"
 assert properties["rust_toolchain"] == "rustc test"
 "#,
         )
@@ -93,6 +93,17 @@ fn release_workflow_checks_provenance_and_integrity() {
         assert!(
             workflow.contains(required),
             "release workflow is missing: {required}"
+        );
+    }
+}
+
+#[test]
+fn website_and_installer_sources_are_not_in_the_language_repo() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for private in ["site", "installer"] {
+        assert!(
+            !root.join(private).exists(),
+            "{private}/ belongs to a separate project and must not be published here"
         );
     }
 }
