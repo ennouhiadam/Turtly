@@ -336,7 +336,10 @@ fn multiline_comment_behavior_and_error() {
     let out = run("output(\"a // b\"); // comment starts\nthis is hidden\n//\noutput(\"|c\");\n");
     assert_eq!(out, "a // b|c");
     let e = err("output(1); // no close\nnot code\n");
-    assert!(e.message.contains("never closes"));
+    assert_eq!(
+        e.message,
+        "This comment never closes. Add the closing `//`."
+    );
     assert_eq!(e.line, 1);
 }
 

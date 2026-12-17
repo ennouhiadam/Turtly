@@ -2,7 +2,7 @@
 
 Language support for the Turtly language: syntax
 highlighting, snippets, file icons, completion, diagnostics, and navigation.
-The extension tracks Turtly 26.51.2, including lists, records, enums, modules,
+The extension tracks Turtly 26.51.3, including lists, records, enums, modules,
 `try/catch`, and the expanded text, collection, and numeric library.
 
 ## Features
@@ -43,7 +43,7 @@ If your binary is somewhere else, set `turtly.executablePath`.
   diagnostics (default on).
 
 Diagnostics check the current editor buffer, including unsaved changes, with
-a short debounce. They use the 26.51.2 compiler and cover lexer, parser, and
+a short debounce. They use the 26.51.3 compiler and cover lexer, parser, and
 compiler errors; runtime failures appear when you run the program.
 
 To use the turtle file icons, run **Preferences: File Icon Theme** and choose

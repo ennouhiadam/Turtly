@@ -1,5 +1,20 @@
 # Changelog
 
+## 26.51.3 — Comment closure errors
+
+### Language
+
+- Unclosed comments now report only that the comment must be closed with `//`.
+  The error no longer suggests keeping the comment on one line, because comments
+  remain closure-dependent: `//` opens a comment that stays open until the next
+  `//`, even across many lines.
+
+### Editor extension 0.2.2
+
+- Updated the extension metadata and documentation for Turtly 26.51.3.
+- Rebuilt the VSIX for extension 0.2.2; editor behavior is unchanged from
+  0.2.1. The 0.2.2 VSIX is attached to the 26.51.3 release.
+
 ## 26.51.2 — Modules, data types, and standard library
 
 ### Language foundation

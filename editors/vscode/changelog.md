@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- Update the extension metadata and documentation for Turtly 26.51.3.
+- Rebuild the VSIX for 0.2.2; editor behavior is unchanged from 0.2.1.
+
 ## 0.2.1
 
 - Highlight lists, records, enums, modules, `try/catch`, and the expanded text,

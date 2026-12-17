@@ -917,14 +917,14 @@ Keep these references nearby:
   editor support, exports, the release manifest, and the Rust API.
 - [examples](examples) contains complete programs you can run and change.
 - [roadmap.md](roadmap.md) shows what is planned next.
-- [docs/limitations.md](docs/limitations.md) lists what 26.51.2 does not do.
+- [docs/limitations.md](docs/limitations.md) lists what 26.51.3 does not do.
 
 The editor extension for VS Code and VSCodium adds syntax highlighting,
 snippets, completion, hover help, signature help, diagnostics, navigation,
 rename, symbols, folding, and two quick fixes. Install it from Open VSX or from
 the VSIX attached to a release.
 
-Turtly 26.51.2 is a console language. The windowed app layer is a design preview
+Turtly 26.51.3 is a console language. The windowed app layer is a design preview
 for a later release, not part of this version. Programs can import relative
 modules and pass top-level functions as values, and they can use real lists,
 records, and enums and catch runtime or host failures with `try/catch`. Nested

@@ -25,9 +25,9 @@ fn sbom_records_release_metadata() {
         .arg("tools/sbom.py")
         .args([
             "--version",
-            "26.51.2",
+            "26.51.3",
             "--extension",
-            "0.2.1",
+            "0.2.2",
             "--commit",
             "testcommit",
             "--toolchain",
@@ -54,10 +54,10 @@ assert data["bomFormat"] == "CycloneDX"
 assert data["specVersion"] == "1.5"
 assert data["components"] == []
 component = data["metadata"]["component"]
-assert component["version"] == "26.51.2"
+assert component["version"] == "26.51.3"
 properties = {item["name"]: item["value"] for item in component["properties"]}
 assert properties["source_commit"] == "testcommit"
-assert properties["extension_version"] == "0.2.1"
+assert properties["extension_version"] == "0.2.2"
 assert properties["rust_toolchain"] == "rustc test"
 "#,
         )
@@ -100,7 +100,7 @@ fn release_workflow_checks_provenance_and_integrity() {
 #[test]
 fn website_and_installer_sources_are_not_in_the_language_repo() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for private in ["site", "installer"] {
+    for private in ["site", "installer", "bot"] {
         assert!(
             !root.join(private).exists(),
             "{private}/ belongs to a separate project and must not be published here"

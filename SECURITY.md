@@ -8,8 +8,8 @@ permissions are described in [docs/safety.md](docs/safety.md).
 
 | Version | Supported |
 | --- | --- |
-| 26.51.2 | Yes: security fixes and critical crash fixes |
-| 26.51.0 / 26.51.1 and earlier | No: upgrade to 26.51.2 |
+| 26.51.3 | Yes: security fixes and critical crash fixes |
+| 26.51.2 and earlier | No: upgrade to 26.51.3 |
 | Editor extension 0.2.x | Yes, with Turtly 26.51.x |
 
 Do not report vulnerabilities against unsupported versions unless the issue

@@ -74,8 +74,8 @@ The installer verifies runtime and VSIX checksums before installing.
 release time:
 
 ```sh
-python3 tools/sbom.py --version 26.51.2 --extension 0.2.1 --commit <sha> \
-  --toolchain "rustc <version>" --out turtly-26.51.2.sbom.cdx.json
+python3 tools/sbom.py --version 26.51.3 --extension 0.2.2 --commit <sha> \
+  --toolchain "rustc <version>" --out turtly-26.51.3.sbom.cdx.json
 ```
 
 The runtime crate has no third-party dependencies, so the SBOM lists an empty
@@ -132,7 +132,7 @@ timestamp when comparing SBOMs.
 To rebuild the Linux x86_64 binary locally and compare:
 
 ```sh
-git checkout v26.51.2
+git checkout v26.51.3
 rustc --version
 cargo build --release
 sha256sum target/release/turtly
@@ -156,8 +156,8 @@ To reproduce the VSIX and SBOM:
 ```sh
 python3 editors/vscode/build_vsix.py --out /tmp/turtly.vsix
 sha256sum /tmp/turtly.vsix
-SOURCE_DATE_EPOCH=0 python3 tools/sbom.py --version 26.51.2 \
-  --extension 0.2.1 --commit <tag commit> --toolchain "rustc <version>" \
+SOURCE_DATE_EPOCH=0 python3 tools/sbom.py --version 26.51.3 \
+  --extension 0.2.2 --commit <tag commit> --toolchain "rustc <version>" \
   --out /tmp/turtly.sbom.cdx.json
 ```
 

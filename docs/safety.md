@@ -1,7 +1,7 @@
 # Safety and permissions
 
 Turtly is designed for small programs and, in a later release, small desktop
-apps and 2D games. The 26.51.2 release is a console language; the app layer is a
+apps and 2D games. The 26.51.3 release is a console language; the app layer is a
 design preview. Its safety model is deliberately narrow: a program gets only
 the abilities that its manifest requests, every ability is mediated by the
 host, and there is no ambient network or process-control access. Filesystem

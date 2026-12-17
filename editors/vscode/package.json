@@ -2,7 +2,7 @@
   "name": "turtly",
   "displayName": "Turtly",
   "description": "Turtly language support for VS Code and VSCodium: highlighting, completion, diagnostics, and navigation.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisher": "ennouhiadam",
   "license": "MIT",
   "icon": "assets/icon.png",

@@ -14,7 +14,7 @@ Turtly uses calendar week versions in the form `YY.WW.P`:
 - `WW` is the ISO week number for the release week. `51` means week 51.
 - `P` is the patch number for changes released during that week. It starts at
   `0` and increases with each release in the same year/week.
-- `26.51.2` means 2026, ISO week 51, patch 2.
+- `26.51.3` means 2026, ISO week 51, patch 3.
 - Bug, crash, security, packaging, tooling, documentation, and language changes
   use the next patch number while the version remains in the same year/week.
 - A new ISO week starts a new `YY.WW.P` release line.
@@ -25,7 +25,7 @@ Turtly uses calendar week versions in the form `YY.WW.P`:
   `vX.Y.Z` must match the `version` field in `Cargo.toml`; the release workflow
   enforces this.
 - The editor extension uses semantic versioning independently of the runtime.
-  Extension `0.2.1` targets Turtly 26.51.x. Before 1.0, extension minor
+  Extension `0.2.2` targets Turtly 26.51.x. Before 1.0, extension minor
   versions may include breaking command or provider changes.
 - Release assets use their own names: `Turtly-<version>-<platform>`,
   `turtly-<extension>.vsix`, and the universal installer assets
@@ -57,8 +57,8 @@ policy below. Any change to this promise will be documented before release.
 
 | Release line | Status | Fixes |
 | --- | --- | --- |
-| 26.51.2 (current) | Supported | Security fixes, critical regressions, documentation corrections |
-| 26.51.0 / 26.51.1 | Superseded by 26.51.2 | Upgrade to 26.51.2 |
+| 26.51.3 (current) | Supported | Security fixes, critical regressions, documentation corrections |
+| 26.51.0 / 26.51.1 / 26.51.2 | Superseded by 26.51.3 | Upgrade to 26.51.3 |
 | 26.50 and earlier | Unsupported | No fixes |
 
 - Only the newest patch of a supported minor line is supported.
@@ -68,7 +68,7 @@ policy below. Any change to this promise will be documented before release.
 - Editor extension support covers the newest published 0.2.x release on Visual
   Studio Code and VSCodium 1.80 or newer. Older extension versions are
   superseded and receive no fixes.
-- Supported platforms for 26.51.2 are Linux x86_64 (glibc 2.35 or newer),
+- Supported platforms for 26.51.3 are Linux x86_64 (glibc 2.35 or newer),
   Windows x86_64, macOS arm64, and macOS x86_64. Other targets are unsupported
   and may fail to install or update.
 - The desktop installer is distributed separately and is not source code in

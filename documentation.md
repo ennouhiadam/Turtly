@@ -85,7 +85,7 @@ Unknown keys are ignored.
 ## Editor support
 
 The VS Code and VSCodium extension lives in
-[editors/vscode](editors/vscode). Version 0.2.1 provides:
+[editors/vscode](editors/vscode). Version 0.2.2 provides:
 
 - TextMate syntax highlighting, snippets, and a Turtly file icon theme covering
   lists, records, enums, modules, `try/catch`, and the expanded standard
@@ -112,14 +112,14 @@ from the VSIX attached to a release, or by building it:
 ```sh
 cd editors/vscode
 python3 build_vsix.py
-code --install-extension dist/turtly-0.2.1.vsix
+code --install-extension dist/turtly-0.2.2.vsix
 ```
 
 For VSCodium, replace `code` with `codium`. When VSCodium is installed from
 Flatpak:
 
 ```sh
-flatpak run com.vscodium.codium --install-extension dist/turtly-0.2.1.vsix
+flatpak run com.vscodium.codium --install-extension dist/turtly-0.2.2.vsix
 ```
 
 VSCodium searches Open VSX, not the Visual Studio Marketplace. Build and publish

@@ -1,11 +1,11 @@
 # Known limitations and honest claims
 
-Turtly 26.51.2 is a console language and toolchain written in Rust. This page
+Turtly 26.51.3 is a console language and toolchain written in Rust. This page
 lists what is deliberately not part of the release, what is still a design
 preview, and where each public claim is checked. If a page ever disagrees with
 the tests or [spec.md](spec.md), treat it as a documentation bug and report it.
 
-## Scope of 26.51.2
+## Scope of 26.51.3
 
 Shipped and tested:
 
@@ -28,7 +28,7 @@ Shipped and tested:
   rename, symbols, folding, and quick fixes;
 - Linux x86_64, Windows x86_64, macOS arm64, and macOS x86_64 builds.
 
-Not shipped in 26.51.2:
+Not shipped in 26.51.3:
 
 - no windowed runtime, GPU windows, visual app builder, styling engine, or
   local save API; [app_syntax.md](app_syntax.md) is a design preview and its
@@ -123,7 +123,7 @@ Not shipped in 26.51.2:
 
 The numbers in [bench/results.md](../bench/results.md) were measured on one
 development laptop on 11 December 2026 with Turtly 26.50. They are a
-reproducible comparison, not a promise for every machine or for 26.51.2. Turtly
+reproducible comparison, not a promise for every machine or for 26.51.3. Turtly
 wins recursion, loops, and startup against the tested interpreters, is close on
 collections, and loses on repeated text concatenation and to Node.js on
 compute-heavy cases. Report the machine, runtime versions, and command when

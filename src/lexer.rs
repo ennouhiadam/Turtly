@@ -217,7 +217,7 @@ fn strip_comments(source: &str) -> Result<String, Error> {
                 return Err(Error::new(
                     ErrorKind::Lex,
                     start_line,
-                    "This comment never closes. Add the closing `//` or keep the comment on one line.",
+                    "This comment never closes. Add the closing `//`.",
                 )
                 .with_source(source_line(source, start_line).unwrap_or_default()));
             }
@@ -694,7 +694,10 @@ mod tests {
     #[test]
     fn unclosed_comment_is_friendly() {
         let e = lex("output(1);\n// hello\nworld\n").unwrap_err();
-        assert!(e.message.contains("never closes"));
+        assert_eq!(
+            e.message,
+            "This comment never closes. Add the closing `//`."
+        );
         assert_eq!(e.line, 2);
     }
 
