@@ -13,12 +13,70 @@ fn python() -> Option<&'static str> {
 }
 
 #[test]
+fn vscode_extension_uses_the_language_server_and_debug_adapter() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let extension = root.join("editors/vscode");
+    let package = fs::read_to_string(extension.join("package.json")).unwrap();
+    for expected in [
+        "\"version\": \"0.2.2\"",
+        "\"debuggers\"",
+        "\"type\": \"turtly\"",
+        "\"program\"",
+        "\"stopOnEntry\"",
+        "\"turtly.restartServer\"",
+        "\"onDebug\"",
+        "\"turtly.executablePath\"",
+        "\"turtly.diagnostics.enabled\"",
+    ] {
+        assert!(
+            package.contains(expected),
+            "package.json is missing {expected}"
+        );
+    }
+    let extension_js = fs::read_to_string(extension.join("extension.js")).unwrap();
+    for expected in [
+        "LspClient",
+        "'lsp', '--stdio'",
+        "'dap', '--stdio'",
+        "registerDebugAdapterDescriptorFactory",
+        "registerDebugConfigurationProvider",
+        "registerDocumentFormattingEditProvider",
+        "textDocument/completion",
+        "textDocument/publishDiagnostics",
+        "turtly.restartServer",
+        "DebugAdapterExecutable",
+    ] {
+        assert!(
+            extension_js.contains(expected),
+            "extension.js is missing {expected}"
+        );
+    }
+    assert!(
+        !extension_js.contains("turtly-check-"),
+        "extension.js should use the language server instead of temporary check files"
+    );
+    let lsp_js = fs::read_to_string(extension.join("lsp.js")).unwrap();
+    for expected in [
+        "encodeMessage",
+        "MessageReader",
+        "class LspClient",
+        "Content-Length",
+    ] {
+        assert!(lsp_js.contains(expected), "lsp.js is missing {expected}");
+    }
+    let test_js = fs::read_to_string(extension.join("test/lsp_test.js")).unwrap();
+    assert!(test_js.contains("TURTLY_BIN"));
+    assert!(test_js.contains("encodeMessage"));
+}
+
+#[test]
 fn vscode_extension_builds_and_grammar_covers_examples() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let extension = root.join("editors/vscode");
     for relative in [
         "package.json",
         "extension.js",
+        "lsp.js",
         "language.js",
         "language-configuration.json",
         "syntaxes/turtly.tmLanguage.json",
@@ -50,7 +108,7 @@ fn vscode_extension_builds_and_grammar_covers_examples() {
             .unwrap_or(false)
     });
     if let Some(node) = node {
-        let js = Command::new(node)
+        let mut js = Command::new(node)
             .arg(extension.join("test/language_test.js"))
             .current_dir(root)
             .output()
@@ -61,7 +119,19 @@ fn vscode_extension_builds_and_grammar_covers_examples() {
             String::from_utf8_lossy(&js.stdout),
             String::from_utf8_lossy(&js.stderr)
         );
-        for script in ["extension.js", "language.js"] {
+        js = Command::new(node)
+            .arg(extension.join("test/lsp_test.js"))
+            .env("TURTLY_BIN", env!("CARGO_BIN_EXE_turtly"))
+            .current_dir(root)
+            .output()
+            .expect("LSP client test should start");
+        assert!(
+            js.status.success(),
+            "extension LSP client tests failed:\n{}{}",
+            String::from_utf8_lossy(&js.stdout),
+            String::from_utf8_lossy(&js.stderr)
+        );
+        for script in ["extension.js", "lsp.js", "language.js"] {
             let syntax = Command::new(node)
                 .arg("--check")
                 .arg(extension.join(script))
@@ -147,6 +217,8 @@ assert "extension/assets/icon.png" in names
 assert assets["Microsoft.VisualStudio.Services.Icons.Default"] == "extension/assets/icon.png", assets
 for path in assets.values():
     assert path in names, path
+assert "extension/lsp.js" in names
+assert "extension/extension.js" in names
 "#,
             output.to_str().unwrap(),
         ])

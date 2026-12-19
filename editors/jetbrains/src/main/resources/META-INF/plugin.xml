@@ -1,0 +1,8 @@
+<idea-plugin>
+  <id>uno.wisp.turtly</id>
+  <name>Turtly</name>
+  <vendor url="https://github.com/ennouhiadam/Turtly">ennouhiadam</vendor>
+  <description>Skeleton package for Turtly language support through turtly lsp --stdio. Use LSP4IJ for the working editor setup until the native plugin is implemented.</description>
+  <depends>com.intellij.modules.platform</depends>
+  <extensions defaultExtensionNs="com.intellij"/>
+</idea-plugin>

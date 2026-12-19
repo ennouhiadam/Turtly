@@ -1,0 +1,54 @@
+%YAML 1.2
+---
+name: Turtly
+file_extensions:
+  - trtl
+scope: source.turtly
+contexts:
+  main:
+    - match: '//'
+      push: comment
+    - match: '"'
+      scope: punctuation.definition.string.begin.turtly
+      push: double_string
+    - match: "'"
+      scope: punctuation.definition.string.begin.turtly
+      push: single_string
+    - match: '\b(let|const|global|func|record|enum|path|if|elif|else|while|for|return|break|continue|pass|stop|suppress|try|catch|import|export|match|case|and|or|not|in|as)\b'
+      scope: keyword.control.turtly
+    - match: '\b(true|false|null)\b'
+      scope: constant.language.turtly
+    - match: '\b0[xX][0-9a-fA-F]+\b|\b\d+\.\d+([eE][+-]?\d+)?\b|\b\d+([eE][+-]?\d+)?\b'
+      scope: constant.numeric.turtly
+    - match: '\b(output|input|len|str|int|float|bool|abs|floor|ceil|sqrt|min|max|range|round|random|sleep|sin|cos|tan|log|exp|clamp|now|assert|assert_eq)\b'
+      scope: support.function.builtin.turtly
+    - match: '\b[A-Za-z_][A-Za-z0-9_]*\b(?=\s*\()'
+      scope: entity.name.function.turtly
+    - match: '\b[A-Za-z_][A-Za-z0-9_]*\b'
+      scope: variable.other.turtly
+    - match: '\.'
+      scope: punctuation.accessor.turtly
+    - match: '[()\[\]{},:;]'
+      scope: punctuation.section.turtly
+    - match: '==|!=|<=|>=|\+=|-=|\*=|/=|%=|\*\*'
+      scope: keyword.operator.turtly
+    - match: '[+\-*/%=<>!]'
+      scope: keyword.operator.turtly
+  comment:
+    - meta_scope: comment.block.turtly
+    - match: '//'
+      pop: true
+  double_string:
+    - meta_scope: string.quoted.double.turtly
+    - match: '\\["\\nrt]'
+      scope: constant.character.escape.turtly
+    - match: '"'
+      scope: punctuation.definition.string.end.turtly
+      pop: true
+  single_string:
+    - meta_scope: string.quoted.single.turtly
+    - match: '\\[''\\nrt]'
+      scope: constant.character.escape.turtly
+    - match: "'"
+      scope: punctuation.definition.string.end.turtly
+      pop: true

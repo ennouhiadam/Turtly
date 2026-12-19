@@ -54,7 +54,14 @@ fn dispatch(args: &[String]) -> Result<i32, String> {
         }
         "run" => run_command(&args[1..]),
         "check" => check_command(&args[1..]),
+        "test" => crate::test_runner::test_command(&args[1..]),
+        "lint" => crate::lint::lint_command(&args[1..]),
+        "lsp" => crate::lsp::lsp_command(&args[1..]),
+        "dap" => crate::dap::dap_command(&args[1..]),
         "new" => new_command(&args[1..]),
+        "completions" => crate::completions::completions_command(&args[1..]),
+        "man" => crate::completions::man_command(&args[1..]),
+        "repl" => crate::repl::repl(),
         "install" => install_command(&args[1..]),
         "--update" | "update" => crate::update::run_update(),
         "export" => export_command(&args[1..]),
@@ -137,14 +144,22 @@ fn run_command(args: &[String]) -> Result<i32, String> {
 
 fn check_command(args: &[String]) -> Result<i32, String> {
     let mut file: Option<&str> = None;
+    let mut json = false;
     for arg in args {
-        if arg.starts_with('-') {
-            return Err(format!("Oops! I don't know the check option `{arg}`."));
+        match arg.as_str() {
+            "--json" => json = true,
+            _ if arg.starts_with('-') => {
+                return Err(format!(
+                    "Oops! I don't know the check option `{arg}`.\nUse `turtly check file.trtl [--json]`."
+                ))
+            }
+            _ => {
+                if file.is_some() {
+                    return Err("Oops! `turtly check` takes one .trtl file.".to_string());
+                }
+                file = Some(arg);
+            }
         }
-        if file.is_some() {
-            return Err("Oops! `turtly check` takes one .trtl file.".to_string());
-        }
-        file = Some(arg);
     }
     let Some(file) = file else {
         return Err("Oops! Which file should I check?\nTry `turtly check hello.trtl`.".to_string());
@@ -153,33 +168,113 @@ fn check_command(args: &[String]) -> Result<i32, String> {
     let _ = source;
     match compile_file(Path::new(file)) {
         Ok(program) => {
-            println!(
-                "Turtly checked `{file}` successfully ({} instructions).",
-                program.instruction_count()
-            );
+            if json {
+                println!(
+                    "{{\"ok\":true,\"file\":\"{}\",\"instructions\":{},\"errors\":[]}}",
+                    escape_json(file),
+                    program.instruction_count()
+                );
+            } else {
+                println!(
+                    "Turtly checked `{file}` successfully ({} instructions).",
+                    program.instruction_count()
+                );
+            }
             Ok(0)
         }
         Err(error) => {
-            eprint!("{error}");
+            if json {
+                let mut errors = String::new();
+                errors.push_str("{\"ok\":false,\"file\":\"");
+                errors.push_str(&escape_json(file));
+                errors.push_str("\",\"instructions\":0,\"errors\":[");
+                errors.push_str(&json_error(&error));
+                errors.push(']');
+                errors.push('}');
+                println!("{errors}");
+            } else {
+                eprint!("{error}");
+            }
             Ok(1)
         }
     }
 }
 
+fn json_error(error: &crate::error::Error) -> String {
+    let mut out = String::new();
+    out.push('{');
+    out.push_str(&format!("\"line\":{},", error.line));
+    match error.column {
+        Some(column) => out.push_str(&format!("\"column\":{column},")),
+        None => out.push_str("\"column\":null,"),
+    }
+    out.push_str("\"message\":\"");
+    out.push_str(&escape_json(&error.message));
+    out.push_str("\",\"source\":");
+    match &error.source_line {
+        Some(source) => {
+            out.push('"');
+            out.push_str(&escape_json(source));
+            out.push('"');
+        }
+        None => out.push_str("null"),
+    }
+    out.push('}');
+    out
+}
+
+fn escape_json(text: &str) -> String {
+    let mut out = String::new();
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if (ch as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", ch as u32)),
+            ch => out.push(ch),
+        }
+    }
+    out
+}
+
 fn new_command(args: &[String]) -> Result<i32, String> {
     let mut name: Option<&str> = None;
-    for arg in args {
-        if arg.starts_with('-') {
-            return Err(format!("Oops! I don't know the new option `{arg}`."));
+    let mut template = packaging::ProjectTemplate::Console;
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--template" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    return Err(
+                        "Oops! `--template` needs a template name: console, library, app, or game."
+                            .to_string(),
+                    );
+                };
+                template = packaging::ProjectTemplate::parse(value).ok_or_else(|| {
+                    format!(
+                        "Oops! I don't know the template `{value}`.\nUse console, library, app, or game."
+                    )
+                })?;
+            }
+            arg if arg.starts_with('-') => {
+                return Err(format!("Oops! I don't know the new option `{arg}`."));
+            }
+            arg => {
+                if name.is_some() {
+                    return Err("Oops! `turtly new` makes one project at a time.".to_string());
+                }
+                name = Some(arg);
+            }
         }
-        if name.is_some() {
-            return Err("Oops! `turtly new` makes one project at a time.".to_string());
-        }
-        name = Some(arg);
+        index += 1;
     }
     let Some(name) = name else {
         return Err(
-            "Oops! What should the project be called?\nTry `turtly new my_app`.".to_string(),
+            "Oops! What should the project be called?\nTry `turtly new my_app` or `turtly new my_game --template game`."
+                .to_string(),
         );
     };
     let dir = PathBuf::from(name);
@@ -188,14 +283,21 @@ fn new_command(args: &[String]) -> Result<i32, String> {
         .and_then(|value| value.to_str())
         .unwrap_or(name);
     let display = packaging::pretty_name(folder);
-    let files = packaging::create_project(&dir, &display)?;
-    println!("Created `{}`:", dir.display());
+    let files = packaging::create_project_with_template(&dir, &display, template)?;
+    println!(
+        "Created `{}` ({} template):",
+        dir.display(),
+        template.name()
+    );
     for file in files {
         println!("  {}", file.display());
     }
     println!("\nNext:");
     println!("  cd {}", dir.display());
     println!("  turtly run main.trtl");
+    if template != packaging::ProjectTemplate::Console {
+        println!("  turtly test .");
+    }
     Ok(0)
 }
 
@@ -578,8 +680,15 @@ fn print_help() {
          \n\
          Usage:\n\
            turtly run <file.trtl> [--show-suppressed]\n\
-           turtly check <file.trtl>\n\
-           turtly new <folder>\n\
+           turtly check <file.trtl> [--json]\n\
+           turtly test [--filter <text>] <file.trtl|folder>...\n\
+           turtly lint [--json] [--fix] <file.trtl|folder>...\n\
+           turtly lsp\n\
+           turtly dap [--stdio]\n\
+           turtly repl\n\
+           turtly new <folder> [--template console|library|app|game]\n\
+           turtly completions <bash|zsh|fish|powershell>\n\
+           turtly man\n\
            turtly install\n\
            turtly export <file.trtl> [--format app|zip|tar.gz|appimage|deb|rpm|aur] [--out path]\n\
            turtly info <file>\n\
@@ -590,6 +699,9 @@ fn print_help() {
          `turtly export` copies the runtime and embeds the program, so an\n\
          exported app runs on its own. Use --no-input to remove the input\n\
          permission. RPM export needs nfpm; AppImage export needs mksquashfs.\n\
+         `turtly test` runs top-level functions named `test_...`; use\n\
+         `--filter <text>` to pick tests by name.\n\
+         `turtly lint` checks style and unused code; `--fix` applies safe fixes.\n\
          macOS app exports are ad-hoc signed by default; use --sign identity\n\
          to choose a Developer ID. Set TURTLY_SHOW_SUPPRESSED=1 to see caught errors.",
         version_text()

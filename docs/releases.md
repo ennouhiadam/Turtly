@@ -45,6 +45,9 @@ For a release `v<version>` with extension `<extension>`:
 - `Turtly-<version>-windows-x86_64.exe`
 - `Turtly-<version>-macos-arm64`
 - `Turtly-<version>-macos-x86_64`
+- `Turtly-LSP-<version>-<platform>` and `Turtly-DAP-<version>-<platform>`
+  (`.exe` on Windows) for each platform, the reusable language server and
+  debug adapter binaries built from the same `--bins` build
 - `turtly-<extension>.vsix`
 - the four stable universal installer assets when present:
   `Turtly-Installer-linux-x86_64.tar.gz`,
@@ -64,7 +67,9 @@ newest earlier release, fails if any of the four is missing, and records their
 hashes. Their build provenance is the installer project's, not this tag.
 
 `SHA256SUMS` covers every other file in the release except the signature and
-certificate files, which sign `SHA256SUMS` itself. The updater checks the
+certificate files, which sign `SHA256SUMS` itself. The manifest records each
+platform's runtime, LSP, and DAP checksum (`<platform>-lsp.sha256` and
+`<platform>-dap.sha256`) alongside the runtime entry. The updater checks the
 manifest's platform entry and SHA-256 before replacing the runtime executable.
 The installer verifies runtime and VSIX checksums before installing.
 
@@ -80,7 +85,8 @@ python3 tools/sbom.py --version 26.51.3 --extension 0.2.2 --commit <sha> \
 
 The runtime crate has no third-party dependencies, so the SBOM lists an empty
 `components` array and records the crate version, MIT license, commit,
-extension version, and Rust toolchain in metadata. The release workflow sets
+extension version, published binary names (`turtly`, `turtly-lsp`,
+`turtly-dap`), and Rust toolchain in metadata. The release workflow sets
 `SOURCE_DATE_EPOCH` to the tag commit time so the SBOM timestamp is reproducible. `cargo-fuzz` and
 `libfuzzer-sys` are fuzzing-only and are not linked into released binaries.
 Build tools such as Python, `mksquashfs`, `nfpm`, and `codesign` are external
@@ -134,15 +140,18 @@ To rebuild the Linux x86_64 binary locally and compare:
 ```sh
 git checkout v26.51.3
 rustc --version
-cargo build --release
-sha256sum target/release/turtly
-CARGO_TARGET_DIR=target-repro cargo build --release
+cargo build --release --bins
+sha256sum target/release/turtly target/release/turtly-lsp target/release/turtly-dap
+CARGO_TARGET_DIR=target-repro cargo build --release --bins
 cmp target/release/turtly target-repro/release/turtly
-sha256sum target-repro/release/turtly
+cmp target/release/turtly-lsp target-repro/release/turtly-lsp
+cmp target/release/turtly-dap target-repro/release/turtly-dap
+sha256sum target-repro/release/turtly target-repro/release/turtly-lsp target-repro/release/turtly-dap
 ```
 
 The release workflow performs the same double-build comparison for Linux
-x86_64 before staging the asset. Windows uses
+x86_64 binaries before staging assets and checks each staged Linux binary requires
+no glibc newer than 2.35. Windows uses
 `RUSTFLAGS="-C target-feature=+crt-static"` and macOS binaries are ad-hoc
 signed with `codesign`; the same source, toolchain, and flags should produce
 matching bytes, but runner or operating-system updates can change results on
@@ -166,21 +175,25 @@ SOURCE_DATE_EPOCH=0 python3 tools/sbom.py --version 26.51.3 \
 1. Update the version in `Cargo.toml` and all version references in docs and
    the README; add the release to `changelog.md`.
 2. Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
-   `cargo test`, and `cargo build --release`. Confirm `target/release/turtly
-   --version` prints the intended display version.
-3. Build and install the extension locally; run the grammar and language tests.
-   Confirm the VSIX hash when it is published to Open VSX and record the
-   publication result (including any delay) in the changelog or release notes.
+   `cargo test`, and `cargo build --release --bins`. Confirm
+   `target/release/turtly --version` prints the intended display version.
+3. Build and install the extension locally; run the grammar, language, and LSP
+   client tests. Confirm the VSIX hash when it is published to Open VSX and
+   record the publication result (including any delay) in the changelog or
+   release notes. For the LSP/DAP-backed extension, confirm the installed
+   Turtly includes `turtly lsp` and `turtly dap`.
 4. Commit the release source. Wait for CI to pass on Linux, Windows, and macOS.
 5. Create and push `v<version>` on that exact commit. Do not move the tag.
 6. Confirm the release workflow's verification job passes tag, commit, Cargo
    version, and extension checks.
 7. Download the release assets and verify `SHA256SUMS` and `SHA256SUMS.sig` /
-   `SHA256SUMS.pem`, inspect the manifest's `commit`, and confirm the SBOM and
-   all expected platform files are present.
-8. Smoke-test `turtly --version`, `turtly check`, `turtly run`, an export, and
-   `turtly info` from the downloaded runtime. Check that the installer still
-   reads the refreshed manifest and accepts the new checksums.
+   `SHA256SUMS.pem`, inspect the manifest's `commit` and per-platform
+   `-lsp.sha256` and `-dap.sha256` keys, and confirm the SBOM and all expected
+   runtime, LSP, DAP, and platform files are present.
+8. Smoke-test `turtly --version`, `turtly check`, `turtly run`, an export,
+   `turtly info`, and `turtly-lsp`/`turtly-dap` initialize responses from the
+   downloaded binaries. Check that the installer still reads the refreshed
+   manifest and accepts the new checksums.
 9. Confirm release notes list the version, source commit, install steps, and
    known limitations link. Record the run result in the private build history.
 

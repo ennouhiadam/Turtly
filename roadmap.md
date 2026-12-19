@@ -131,23 +131,28 @@ records, enums, text, dates, and files without external libraries.
 
 **Goal:** the edit–run–test–debug loop works without leaving the editor.
 
-- [ ] `turtly repl` with history, multiline input, and expression evaluation.
+- [x] `turtly repl` with history, multiline input, and expression evaluation.
 - [ ] `turtly fmt`: stable, idempotent formatter with a configuration file.
-- [ ] `turtly lint`: warnings, fixes, and a documented rule set.
-- [ ] `turtly test`: assertions, test discovery, filters, setup/teardown, and
+- [x] `turtly lint`: warnings, fixes, and a documented rule set.
+- [x] `turtly test`: assertions, test discovery, filters, setup/teardown, and
       coverage output.
-- [ ] Language server: diagnostics, completion, hover, signature help,
+- [x] Language server: diagnostics, completion, hover, signature help,
       go-to-definition, find references, rename, formatting, and code actions.
-- [ ] Debug adapter: breakpoints, stepping, variables, call stack, watches, and
+- [x] Debug adapter: breakpoints, stepping, variables, call stack, watches, and
       expression evaluation.
-- [ ] Editor support: VS Code/VSCodium first, then Neovim and JetBrains through
-      the language server. Add syntax packages for Zed and Sublime.
-- [ ] `turtly new` templates for console programs, libraries, apps, and games.
-- [ ] Machine-readable CLI output (`--json`), shell completions, and a man page.
-- [ ] Publish the language server and debug adapter as reusable binaries.
+- [x] Editor support: VS Code/VSCodium migrated to the language server and
+      debugger, plus Neovim, JetBrains, Zed, and Sublime packages and notes.
+- [x] `turtly new` templates for console programs, libraries, apps, and games.
+- [x] Machine-readable CLI output (`--json`): `turtly check --json` and
+      `turtly lint --json` are done; shell completions and a man page are done.
+- [x] Publish the language server and debug adapter as reusable binaries.
 
 **Done when:** a user can write, run, test, format, and debug a program without
 opening a terminal or reading source to find an error.
+
+Status: the debug adapter, editor packages, templates, completions, man page,
+and reusable binaries are implemented on the supervised branch and remain
+unreleased; the optional `turtly fmt` item remains deferred.
 
 ---
 

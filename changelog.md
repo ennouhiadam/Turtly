@@ -1,5 +1,91 @@
 # Changelog
 
+## Unreleased — Developer tooling: REPL, tests, lint, and machine-readable checks
+
+### Command line
+
+- Added `turtly test [--filter <text>] <file.trtl|folder>...`. It discovers
+  zero-argument top-level functions named `test_...`, recursively scans folders
+  for `.trtl` files (skipping hidden entries, `target`, and symlinks), runs
+  optional `before_each()` and `after_each()` hooks, and executes each test in a
+  fresh VM with a fresh run of the file's top-level setup so globals and
+  collections do not leak between tests. `--filter` selects tests by name
+  substring. Failures report the friendly runtime error with source line and
+  call stack, captured test output, and per-file instruction coverage from the
+  VM. Exit code is `0` when all selected tests pass and `1` when a test, file,
+  or selection fails. No new dependencies; the runner reuses the compiler and
+  VM.
+- Added the `assert(condition, message?)` and `assert_eq(actual, expected)`
+  built-ins with friendly failure messages for tests and ordinary programs.
+- Added `turtly repl`, an interactive session with expression evaluation,
+  multiline input, `_` for the last expression value, friendly error recovery,
+  and persistent history in `~/.local/share/turtly/repl_history`. Prompts are
+  omitted when stdin is not a terminal, so `turtly repl < script.trtl` runs a
+  session from a file. No new dependencies; the REPL reuses the compiler and
+  VM with a persistent name-keyed global session.
+- Added `turtly check --json` for machine-readable diagnostics: one JSON
+  object on stdout with `ok`, `file`, `instructions`, and `errors` (each with
+  `line`, `column`, `message`, and `source`). Exit codes are unchanged. This
+  is the diagnostics foundation for the language server and test runner.
+- Added `turtly lint [--json] [--fix] <file.trtl|folder>...` with documented
+  rules `compile-error`, `unused-variable`, `unused-parameter`,
+  `unused-function`, `unused-type`, `unused-import`, `unused-global`,
+  `unreachable-code`, `empty-block`, and `self-assignment`. Folders are scanned
+  recursively while skipping hidden entries, `target`, and symlinks. `--fix`
+  removes unused imports in place; `--json` reports `ok`, `fixed`, `warnings`,
+  `errors`, and per-file diagnostics with stable rule names and `fixable`
+  flags. Exit codes are `0` for clean, `1` for diagnostics, and `2` for usage
+  errors. No new dependencies; the linter reuses the lexer, parser, compiler,
+  and the new std-only JSON module.
+- Added `turtly lsp [--stdio]`, a dependency-free Language Server Protocol
+  server over stdio with `Content-Length` framing. It publishes compile and
+  lint diagnostics on open, change, save, and close; answers completion, hover,
+  signature help, definition (including relative imported module exports),
+  references, prepareRename/rename, document symbols, document highlights,
+  folding ranges, formatting, and code actions; and returns standard JSON-RPC
+  errors for unknown methods and invalid parameters. Formatting trims trailing
+  whitespace and adds a final newline; references, highlights, rename, and
+  formatting work on the current document.
+- Added `turtly dap [--stdio]`, a std-only Debug Adapter Protocol server over
+  stdio. It supports launch with `program`, relative `cwd`, and `stopOnEntry`,
+  source breakpoints, configurationDone, stepping (`next`, `stepIn`, `stepOut`,
+  `continue`, `pause`), terminate and disconnect, stack traces, locals and
+  globals scopes, expandable list/dictionary/record variables, expression
+  evaluation in the paused frame, source lookup, and output events for stdout
+  and stderr. Runtime errors emit output, `exited(1)`, and `terminated`;
+  `attach` and unsupported requests return errors. VM debug hooks drive pause,
+  breakpoints, frame locals, and global access without new dependencies.
+- Added `--template console|library|app|game` to `turtly new`. Console remains
+  the default scaffold; library, app, and game templates add starter source
+  files, `turtly.toml`, a README with commands, and `tests/` files runnable
+  with `turtly test .`. Unknown templates, missing values, and non-empty
+  folders fail with exit code `2`.
+- Added `turtly completions <bash|zsh|fish|powershell>` and `turtly man`. The
+  completion scripts cover all commands and options, and the roff man page
+  documents the command line. Both are std-only and return usage errors for
+  unknown shells, options, or extra arguments.
+- Added standalone `turtly-lsp` and `turtly-dap` binaries in `src/bin/` and
+  `Cargo.toml`, sharing the `turtly lsp` and `turtly dap` handlers. The release
+  workflow now builds `--bins`, publishes and checksums all three binaries per
+  platform, checks glibc compatibility for each binary, records
+  `linux-x86_64-lsp.sha256` and `linux-x86_64-dap.sha256` manifest keys, and
+  lists `turtly,turtly-lsp,turtly-dap` as published binaries in the SBOM.
+- Updated the unreleased VS Code/VSCodium extension to spawn `turtly lsp
+  --stdio` through a dependency-free plain-JavaScript JSON-RPC client for
+  completion, hover, signatures, definition, references, rename, highlights,
+  symbols, folding, code actions, formatting, and diagnostics; added a `turtly`
+  debugger type backed by `turtly dap --stdio`, a **Turtly: Restart Language
+  Server** command, `onDebug` activation, and Node tests for LSP framing and a
+  live server round trip. The extension version remains `0.2.2`.
+- Added unreleased editor package skeletons: a Neovim Lua package registering
+  `*.trtl` and starting `turtly lsp --stdio`, JetBrains plugin metadata with
+  LSP4IJ setup notes, a Zed extension configuration and highlight queries
+  pending a published tree-sitter grammar, and a Sublime Text syntax definition
+  with LSP package settings.
+- Updated documentation, specification section 20, limitations, roadmap,
+  README, release notes, and tests for these tools. Runtime version remains
+  `26.51.3`; no release was cut or version bumped.
+
 ## 26.51.3 — Comment closure errors
 
 ### Language

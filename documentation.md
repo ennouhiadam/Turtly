@@ -12,8 +12,15 @@ exports, updates, and the Rust API. It does not teach the language.
 
 ```text
 turtly run <file.trtl> [--show-suppressed]
-turtly check <file.trtl>
-turtly new <folder>
+turtly check <file.trtl> [--json]
+turtly test [--filter <text>] <file.trtl|folder>...
+turtly lint [--json] [--fix] <file.trtl|folder>...
+turtly lsp [--stdio]
+turtly dap [--stdio]
+turtly repl
+turtly new <folder> [--template console|library|app|game]
+turtly completions <bash|zsh|fish|powershell>
+turtly man
 turtly install
 turtly export <file.trtl> [--format <format>] [--out <path>]
               [--name <name>] [--version <version>]
@@ -32,11 +39,26 @@ runs that app. Passing arguments still uses the normal command line.
 `--show-suppressed` prints errors caught by `suppress` blocks to stderr.
 `TURTLY_SHOW_SUPPRESSED=1` has the same effect.
 
-Exit codes are `0` for success, `1` for a Turtly compile or runtime error, and
-`2` for a command-line usage error.
+Exit codes are `0` for success, `1` for a Turtly compile or runtime error, a
+failing test run, or lint diagnostics, and `2` for a command-line usage error.
 
 `turtly check` reports lexer, parser, and compile errors without running the
-program. It cannot report runtime errors or suppressed errors.
+program. It cannot report runtime errors or suppressed errors. With `--json`
+it prints one JSON object on stdout instead of the friendly message:
+`{"ok": true, "file": "...", "instructions": 13, "errors": []}` on success,
+or `{"ok": false, "file": "...", "instructions": 0, "errors": [{"line": 1,
+"column": null, "message": "...", "source": "..."}]}` on failure. The exit
+code is still `0` or `1`; the JSON is for editors and tools that need
+machine-readable diagnostics.
+
+`turtly repl` starts an interactive session. Type a Turtly statement or
+expression and press Enter. An expression prints its value, and `_` holds the
+last expression's value. A block header that ends with `:` continues on the
+next line until the block is complete. Commands: `:exit` leaves the session
+and `:help` shows the help. History is saved between sessions in
+`~/.local/share/turtly/repl_history` (or `$TURTLY_REPL_HISTORY`). When stdin
+is not a terminal the prompts are omitted, so `turtly repl < commands.trtl`
+runs the file as a session script.
 
 `turtly --update` reads the release manifest, compares its version with the
 running executable, downloads the asset for the current platform, verifies its
@@ -44,9 +66,161 @@ SHA-256 value, and replaces only the installed executable. An up-to-date
 install, missing asset, download error, or checksum mismatch leaves the
 installed executable untouched. `turtly update` is an alias.
 
+## Testing
+
+`turtly test [--filter <text>] <file.trtl|folder>...` discovers top-level
+functions named `test_...` with no parameters and runs each one in a fresh VM.
+Folders are searched recursively for `.trtl` files; hidden folders and files,
+`target`, and symbolic links are skipped. Every test starts from a fresh run of
+the file's top-level statements, so top-level globals and collections do not
+leak between tests. A file's optional `before_each()` and `after_each()` hooks
+must also take no parameters; `before_each` runs before each test and
+`after_each` runs after it. If `before_each` fails, the test body is skipped.
+
+```turtly
+func add(a, b):
+    return a + b
+
+func test_add():
+    assert_eq(add(2, 3), 5)
+
+output.nl(add(2, 3))
+```
+
+`assert(condition)` fails when the condition is falsy, `assert(condition,
+message)` fails with that text message, and `assert_eq(actual, expected)` fails
+with both values when they are not equal. A failure is a friendly runtime
+error with its source line and call stack. Test output is captured and shown
+only when a test fails. `--filter <text>` runs only tests whose names contain
+`<text>`. Each file prints `ok <name>` or `FAILED <name>`, then an instruction
+coverage line such as `coverage: 42/50 instructions (84%)`. The run ends with a
+summary, exits `0` when every selected test passes, and exits `1` when a test,
+file, or selection fails. Selecting no tests prints a message and exits `1`.
+
+## Linting
+
+`turtly lint [--json] [--fix] <file.trtl|folder>...` compiles each file and
+reports style and dead-code warnings without running the program. Folders are
+scanned recursively for `.trtl` files, skipping hidden entries, `target`, and
+symbolic links, just like `turtly test`. A file that does not compile reports
+one `compile-error` error and skips the remaining rules. Each warning prints as
+`warning[rule] path:line: message`; `--fix` marks and applies the fixes listed
+below. Exit code is `0` when every file is clean, `1` when any warning or error
+is reported, and `2` for usage or file-read errors.
+
+The documented rule set:
+
+| Rule | What it reports | Fixable |
+| --- | --- | --- |
+| `compile-error` | Lexer, parser, import, or compiler errors. | No |
+| `unused-variable` | A top-level or local variable or constant is declared but never read. | No |
+| `unused-parameter` | A function parameter is never read in the function body. | No |
+| `unused-function` | A non-exported top-level function is never referenced. `test_...`, `before_each`, `after_each`, and `_`-prefixed names are exempt. | No |
+| `unused-type` | A record or enum declaration is never referenced. | No |
+| `unused-import` | An imported module exports no functions or none of its exports are used in this file. | Yes: removes the import line |
+| `unused-global` | A `global` declaration is never used in its function. | No |
+| `unreachable-code` | The first statement after `return`, `break`, `continue`, or `stop` in a block. | No |
+| `empty-block` | A control-flow block contains only `pass`. | No |
+| `self-assignment` | `let name = name;` assigns a variable to itself. | No |
+
+Names starting with `_` are ignored by the unused-name rules. A function used
+only in a parameter default, and an import used only from a parameter default,
+counts as used. `--fix` applies safe fixes in place and re-lints the file;
+`--json` prints one object on stdout:
+
+```text
+{"ok": false, "fixed": 0, "warnings": 1, "errors": 0,
+ "files": [{"file": "main.trtl", "diagnostics": [
+   {"rule": "unused-variable", "severity": "warning", "line": 1,
+    "column": null, "message": "...", "fixable": false}]}]}
+```
+
+## Language server
+
+`turtly lsp [--stdio]` speaks the Language Server Protocol over stdin and
+stdout using `Content-Length` framed JSON-RPC 2.0. It is std-only and needs no
+Node.js or external packages. Clients send `initialize`, `initialized`,
+`textDocument/didOpen`, `textDocument/didChange` (full document sync),
+`textDocument/didSave`, and `textDocument/didClose`. The server publishes
+`textDocument/publishDiagnostics` after open, change, save, and close; the
+diagnostics combine compile errors and the lint rules from `turtly lint`, and
+closing a document clears them. If the client supplies a file URI, relative
+imports resolve from that file just like `turtly run` and `turtly check`.
+
+Supported requests:
+
+| Request | Behaviour |
+| --- | --- |
+| `textDocument/completion` | Keywords, reserved words, built-ins, methods, symbols in scope, record fields and enum cases after `.`, and `output.` members. |
+| `textDocument/hover` | Signatures and documentation for user symbols, keywords, built-ins, and methods. |
+| `textDocument/signatureHelp` | Function parameter labels and active parameter for user functions, built-ins, and methods. |
+| `textDocument/definition` | Same-document declarations, including locals; exported functions in relative imported modules. |
+| `textDocument/references` | Identifier occurrences in the open document, optionally excluding the declaration. |
+| `textDocument/prepareRename` and `textDocument/rename` | Rename occurrences of the identifier in the open document. Invalid or reserved new names return a `-32602` error. |
+| `textDocument/documentSymbol` | Top-level records, enums, functions, variables, and constants with nested fields, cases, parameters, and locals. |
+| `textDocument/documentHighlight` | Same-document identifier occurrences, optionally filtered by kind. |
+| `textDocument/foldingRange` | Indented statement blocks, including functions, loops, conditionals, `try/catch`, records, and enums. |
+| `textDocument/formatting` | Trims trailing spaces and tabs outside strings and comments and ensures a final newline. It does not re-indent code. |
+| `textDocument/codeAction` | Quick fixes that remove an unused import, change `colour` to `color`, and change a lone `=` comparison to `==`. |
+
+Unknown requests return JSON-RPC error `-32601`; malformed or out-of-order
+parameters return `-32602`. The server exits with code `0` after a `shutdown`
+request followed by `exit`, and `1` if `exit` or end-of-file arrives first.
+References, rename, and formatting work on the current document only, and
+rename matches identifier text rather than resolving every scope.
+
+## Debugger
+
+`turtly dap [--stdio]` speaks the Debug Adapter Protocol over stdin and stdout
+using the same `Content-Length` framed JSON-RPC 2.0 transport. It is std-only.
+The client sends `initialize`, `setBreakpoints`, and `configurationDone`, then a
+`launch` request with a `program` path, optional `cwd` for a relative program
+path, and optional `stopOnEntry`. The server answers `setExceptionBreakpoints`,
+`threads`, `continue`, `next`, `stepIn`, `stepOut`, `pause`, `terminate`,
+`disconnect`, `stackTrace`, `scopes`, `variables`, `evaluate`, and `source`.
+`attach` and unsupported requests fail with a friendly DAP error.
+
+Debugging runs one program on one thread named `main`. Breakpoints are matched
+by source path and line. When execution stops, `stackTrace` reports the call
+stack with ids, names, source path, and line; `scopes` exposes `Locals` and
+`Globals`; `variables` expands lists, dictionaries, records, and globals; and
+`evaluate` compiles and runs a Turtly expression in the paused frame. Program
+stdout and stderr are emitted as `output` events. A runtime failure emits its
+stderr text, then `exited` with code `1` and `terminated`; a successful run
+emits `exited` with code `0` and `terminated`. `input()` reads no input while
+debugging and returns no value.
+
+`--stdio` is the only supported transport and is accepted for editor clients;
+the adapter does not open a network socket.
+
+## Shell completions and man page
+
+`turtly completions <bash|zsh|fish|powershell>` writes a completion script for
+the named shell to stdout. `turtly man` writes a roff man page to stdout. Both
+are std-only and reject unknown shells, unknown options, or extra arguments with
+exit code `2`. Redirect the output into your shell's completion directory or
+`man` path.
+
 ## Projects
 
-`turtly new my_app` creates:
+`turtly new <folder> [--template console|library|app|game]` creates a project
+from a template. The default template is `console`. Every template writes
+`turtly.toml` and `README.md` with its commands and file list:
+
+- `console`: `main.trtl` with a greeting and `output.nl`.
+- `library`: exported `greet` and `add` functions in `lib.trtl`, a demo
+  `main.trtl` that imports it, and `tests/lib_test.trtl` with assertions.
+- `app`: a `greeting(name)` export in `greeting.trtl`, a `main.trtl` that reads
+  a name with `input()`, and `tests/greeting_test.trtl`.
+- `game`: a number-guessing game with `compare(guess, target)` in
+  `lib/compare.trtl`, a `main.trtl` loop using `random` and `input`, and
+  `tests/compare_test.trtl`.
+
+The generated READMEs show `turtly test .` for templates with tests. An unknown
+template name, missing template value, or non-empty existing folder exits with
+code `2` and a friendly message.
+
+A console project from `turtly new my_app` contains:
 
 ```text
 my_app/
@@ -85,26 +259,46 @@ Unknown keys are ignored.
 ## Editor support
 
 The VS Code and VSCodium extension lives in
-[editors/vscode](editors/vscode). Version 0.2.2 provides:
+[editors/vscode](editors/vscode). Version 0.2.2 keeps its extension version
+while the unreleased developer-tooling work moves it onto the language server
+and debug adapter:
 
 - TextMate syntax highlighting, snippets, and a Turtly file icon theme covering
   lists, records, enums, modules, `try/catch`, and the expanded standard
   library;
-- completion and hover help for keywords, built-ins, methods, functions,
-  parameters, and local variables, filtered by the current scope;
-- hover help, signature help, go-to-definition, find references, rename,
-  document symbols, folding, and scope-aware highlighting;
-- compile-time diagnostics from `turtly check` on a temporary copy of the
-  buffer, debounced by 300 ms;
-- quick fixes for `colour` to `color` and a single comparison `=` to `==`;
-- **Turtly: Run File**, **Turtly: Check File**, and **Turtly: Show Output**
-  commands.
+- completion, hover, signature help, go-to-definition, find references,
+  rename, quick-fix code actions, document highlights, folding, document
+  symbols, formatting, and live diagnostics forwarded to `turtly lsp --stdio`
+  through a dependency-free plain-JavaScript JSON-RPC client;
+- debugging through `turtly dap --stdio`: launch the current file, set
+  breakpoints, step in/over/out, pause, inspect the call stack, scopes, and
+  variables, evaluate watches, and terminate;
+- **Turtly: Run Current File**, **Turtly: Check Current File**,
+  **Turtly: Show Output**, and **Turtly: Restart Language Server** commands.
 
-Diagnostics cover lexer, parser, and compile errors. Runtime errors appear in
-the terminal when the program runs, not inline in the editor. The extension
-checks `PATH` and common per-user install locations; set
-`turtly.executablePath` when the binary lives somewhere else. Set
-`turtly.diagnostics.enabled` to `false` to turn diagnostics off.
+Diagnostics publish compile and lint findings from the language server and
+update as the editor buffer changes; runtime failures appear in the debug
+console or terminal. The extension checks `PATH` and common per-user install
+locations; set `turtly.executablePath` when the binary lives somewhere else.
+Set `turtly.diagnostics.enabled` to `false` to turn diagnostics off. A launch
+configuration uses `"type": "turtly"`, `"request": "launch"`, `"program"`,
+and optional `"stopOnEntry"`.
+
+The extension needs a Turtly build that includes `turtly lsp` and `turtly dap`.
+The same commands are published as reusable `turtly-lsp` and `turtly-dap`
+binaries by the release workflow.
+
+Other editor packages in this repository are unreleased skeletons:
+
+- [editors/neovim](editors/neovim): a Lua package that registers `*.trtl` and
+  starts `turtly lsp --stdio` with Neovim's built-in LSP client.
+- [editors/jetbrains](editors/jetbrains): plugin metadata plus LSP4IJ
+  instructions for `turtly lsp --stdio`; not yet a built Marketplace plugin.
+- [editors/zed](editors/zed): extension metadata, `turtly` language
+  configuration, highlight queries, and LSP settings; a published tree-sitter
+  grammar is still required before distribution.
+- [editors/sublime](editors/sublime): a Sublime Text syntax definition and
+  LSP package settings for `turtly lsp --stdio`.
 
 Install the extension from [Open VSX](https://open-vsx.org/extension/ennouhiadam/turtly),
 from the VSIX attached to a release, or by building it:
@@ -318,21 +512,38 @@ src/
   error.rs        friendly error type
   limits.rs       call, parse, dictionary, and text limits
   cli.rs          command-line dispatch and export orchestration
+  json.rs         dependency-free JSON parser and renderer for tool output
+  lint.rs         lint rules, folder scanning, JSON diagnostics, and fixes
+  lsp.rs          stdio language server (diagnostics and editor features)
+  dap.rs          stdio debug adapter (breakpoints, stepping, variables)
+  completions.rs  shell completions and the roff man page
+  repl.rs         interactive session with persistent history
+  test_runner.rs  test discovery, hooks, assertions, and coverage
   update.rs       release manifest, checksum verification, self-update
-  packaging.rs    embedded apps, archives, desktop/MIME metadata, packaging
+  packaging.rs    embedded apps, archives, desktop/MIME metadata, templates
+  bin/            turtly-lsp and turtly-dap reusable binary entry points
   lib.rs          public library surface
 tests/
   language.rs     language and VM integration tests
   examples.rs     runs every example
   docs.rs         extracts and runs every turtly block in the docs
-  packaging.rs    app, archive, installer, and recipe tests
+  cli.rs          CLI commands, REPL, tests, lint, completions, and man page
+  lsp.rs          language server protocol integration tests
+  dap.rs          debug adapter protocol integration tests
+  packaging.rs    app, archive, installer, recipe, and template tests
+  release.rs      SBOM and release workflow checks
   robustness.rs   deterministic malformed-input tests
   vscode.rs       grammar, helper, syntax, and VSIX tests
+  editors.rs      Neovim, JetBrains, Zed, and Sublime package tests
   repository_hygiene.rs  comment scan and full-history privacy scan
 examples/         runnable example programs
 bench/            benchmark programs, harness, method, and results
 assets/           embedded app and file icons
 editors/vscode/   VS Code and VSCodium extension
+editors/neovim/   Neovim language server package
+editors/jetbrains/ JetBrains plugin skeleton and LSP4IJ notes
+editors/zed/      Zed syntax and LSP package skeleton
+editors/sublime/  Sublime Text syntax package
 packaging/        pinned AppImage runtime and its license
 docs/             specification, safety, icons, and app-layer design
 roadmap.md        ordered plan from 26.51 to 1.0
@@ -352,18 +563,29 @@ cargo test
 cargo test --test language
 cargo test --test packaging
 cargo test --test docs
+cargo test --test lsp
+cargo test --test dap
+cargo test --test vscode
+cargo test --test editors
+cargo test --test release
 cargo test --test repository_hygiene
 node editors/vscode/test/language_test.js
+TURTLY_BIN=/path/to/turtly node editors/vscode/test/lsp_test.js
 ```
 
-The packaging tests export real apps and inspect the bytes. They run on every
-supported operating system where the format is meaningful. AppImage and RPM
-tests skip when `mksquashfs` or `nfpm` is missing. The update tests cover
-manifest parsing, version comparison, and SHA-256 verification. The robustness
-tests feed deterministic malformed input to the lexer, parser, compiler, VM,
-filesystem helpers, and Mach-O reader. The repository hygiene test scans every
-tracked file type for comments and scans the complete Git history for secrets,
-private keys, personal paths, and unapproved email addresses.
+The packaging tests export real apps, inspect the bytes, and scaffold each
+`turtly new` template and run its tests. They run on every supported operating
+system where the format is meaningful. AppImage and RPM tests skip when
+`mksquashfs` or `nfpm` is missing. The LSP and DAP tests speak framed JSON-RPC
+over stdio to the adaptive commands and the standalone binaries. The release
+tests check the SBOM and workflow provenance checks. The editor tests cover the
+VS Code extension build and the Neovim, JetBrains, Zed, and Sublime package
+files. The update tests cover manifest parsing, version comparison, and SHA-256
+verification. The robustness tests feed deterministic malformed input to the
+lexer, parser, compiler, VM, filesystem helpers, and Mach-O reader. The
+repository hygiene test scans every tracked file type for comments and scans
+the complete Git history for secrets, private keys, personal paths, and
+unapproved email addresses.
 
 Run the full check before committing:
 

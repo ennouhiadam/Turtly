@@ -97,6 +97,199 @@ fn new_scaffolds_a_runnable_project_and_refuses_to_overwrite() {
 }
 
 #[test]
+fn new_templates_scaffold_runnable_projects_with_tests() {
+    let root = unique("templates");
+    fs::create_dir_all(&root).unwrap();
+
+    let console = root.join("console-demo");
+    let output = run(
+        &["new", console.to_str().unwrap(), "--template", "console"],
+        &root,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(console.join("main.trtl").is_file());
+    assert!(console.join("turtly.toml").is_file());
+    assert!(console.join("README.md").is_file());
+    let run_output = run(&["run", "main.trtl"], &console);
+    assert!(run_output.status.success());
+    assert!(String::from_utf8_lossy(&run_output.stdout).contains("Hello from Console Demo!"));
+
+    let library = root.join("library-demo");
+    let output = run(
+        &["new", library.to_str().unwrap(), "--template", "library"],
+        &root,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for file in [
+        "lib.trtl",
+        "main.trtl",
+        "tests/lib_test.trtl",
+        "turtly.toml",
+        "README.md",
+    ] {
+        assert!(library.join(file).is_file(), "missing {file}");
+    }
+    let run_output = run(&["run", "main.trtl"], &library);
+    assert!(
+        run_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run_output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&run_output.stdout).contains("Hello from Library Demo, Turtly!")
+    );
+    let tests = run(&["test", "."], &library);
+    assert!(
+        tests.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&tests.stdout),
+        String::from_utf8_lossy(&tests.stderr)
+    );
+    assert!(String::from_utf8_lossy(&tests.stdout).contains("ok test_add"));
+
+    let app = root.join("app-demo");
+    let output = run(&["new", app.to_str().unwrap(), "--template", "app"], &root);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for file in [
+        "greeting.trtl",
+        "main.trtl",
+        "tests/greeting_test.trtl",
+        "turtly.toml",
+        "README.md",
+    ] {
+        assert!(app.join(file).is_file(), "missing {file}");
+    }
+    let tests = run(&["test", "."], &app);
+    assert!(
+        tests.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&tests.stdout),
+        String::from_utf8_lossy(&tests.stderr)
+    );
+    let mut child = Command::new(bin())
+        .args(["run", "main.trtl"])
+        .current_dir(&app)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("app template should run");
+    child.stdin.as_mut().unwrap().write_all(b"Ada\n").unwrap();
+    let run_output = child.wait_with_output().unwrap();
+    assert!(
+        run_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run_output.stderr)
+    );
+    let text = String::from_utf8_lossy(&run_output.stdout);
+    assert!(text.contains("Welcome to App Demo!"), "got: {text}");
+    assert!(text.contains("Hello, Ada!"), "got: {text}");
+
+    let game = root.join("game-demo");
+    let output = run(
+        &["new", game.to_str().unwrap(), "--template", "game"],
+        &root,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for file in [
+        "lib/compare.trtl",
+        "main.trtl",
+        "tests/compare_test.trtl",
+        "turtly.toml",
+        "README.md",
+    ] {
+        assert!(game.join(file).is_file(), "missing {file}");
+    }
+    let tests = run(&["test", "."], &game);
+    assert!(
+        tests.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&tests.stdout),
+        String::from_utf8_lossy(&tests.stderr)
+    );
+    for test in ["ok test_low", "ok test_high", "ok test_equal"] {
+        assert!(
+            String::from_utf8_lossy(&tests.stdout).contains(test),
+            "{}{}",
+            String::from_utf8_lossy(&tests.stdout),
+            String::from_utf8_lossy(&tests.stderr)
+        );
+    }
+    let guesses: String = (1..=100).map(|value| format!("{value}\n")).collect();
+    let mut child = Command::new(bin())
+        .args(["run", "main.trtl"])
+        .current_dir(&game)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("game template should run");
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(guesses.as_bytes())
+        .unwrap();
+    let run_output = child.wait_with_output().unwrap();
+    assert!(
+        run_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run_output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&run_output.stdout).contains("You got it!"));
+
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn new_rejects_unknown_templates_and_missing_folders() {
+    let root = unique("template-errors");
+    fs::create_dir_all(&root).unwrap();
+    let unknown = run(&["new", "bad-project", "--template", "unknown"], &root);
+    assert_eq!(unknown.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&unknown.stderr).contains("I don't know the template `unknown`"),
+        "got: {}",
+        String::from_utf8_lossy(&unknown.stderr)
+    );
+    assert!(!root.join("bad-project").exists());
+
+    let missing = run(&["new"], &root);
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("What should the project be called?"),
+        "got: {}",
+        String::from_utf8_lossy(&missing.stderr)
+    );
+
+    let missing_value = run(&["new", "incomplete", "--template"], &root);
+    assert_eq!(missing_value.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&missing_value.stderr).contains("needs a template name"),
+        "got: {}",
+        String::from_utf8_lossy(&missing_value.stderr)
+    );
+    assert!(!root.join("incomplete").exists());
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 #[cfg(target_os = "linux")]
 fn install_registers_desktop_file_mime_and_icons() {
     let data = unique("xdg-data");

@@ -1,7 +1,7 @@
 {
   "name": "turtly",
   "displayName": "Turtly",
-  "description": "Turtly language support for VS Code and VSCodium: highlighting, completion, diagnostics, and navigation.",
+  "description": "Turtly language support for VS Code and VSCodium: highlighting, completion, diagnostics, navigation, and debugging.",
   "version": "0.2.2",
   "publisher": "ennouhiadam",
   "license": "MIT",
@@ -10,7 +10,8 @@
     "vscode": "^1.80.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Debuggers"
   ],
   "keywords": [
     "turtly",
@@ -22,7 +23,10 @@
     "onLanguage:turtly",
     "onCommand:turtly.runFile",
     "onCommand:turtly.checkFile",
-    "onCommand:turtly.showOutput"
+    "onCommand:turtly.showOutput",
+    "onCommand:turtly.restartServer",
+    "onDebug",
+    "onDebugResolve:turtly"
   ],
   "contributes": {
     "languages": [
@@ -80,6 +84,11 @@
         "title": "Turtly: Show Output",
         "category": "Turtly",
         "icon": "$(output)"
+      },
+      {
+        "command": "turtly.restartServer",
+        "title": "Turtly: Restart Language Server",
+        "category": "Turtly"
       }
     ],
     "menus": {
@@ -117,26 +126,88 @@
         {
           "command": "turtly.checkFile",
           "when": "editorLangId == turtly"
+        },
+        {
+          "command": "turtly.restartServer"
         }
       ]
     },
+    "debuggers": [
+      {
+        "type": "turtly",
+        "label": "Turtly",
+        "languages": [
+          "turtly"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to the .trtl program to debug.",
+                "default": "${file}"
+              },
+              "cwd": {
+                "type": "string",
+                "description": "Working directory for resolving a relative program path."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Pause on the first statement of the program.",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "turtly",
+            "request": "launch",
+            "name": "Turtly: Debug Current File",
+            "program": "${file}",
+            "stopOnEntry": false
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Turtly: Launch Program",
+            "description": "Debug a Turtly program with turtly dap --stdio.",
+            "body": {
+              "type": "turtly",
+              "request": "launch",
+              "name": "Turtly: Debug Current File",
+              "program": "${file}",
+              "stopOnEntry": false
+            }
+          }
+        ],
+        "breakpoints": [
+          {
+            "language": "turtly"
+          }
+        ]
+      }
+    ],
     "configuration": {
       "title": "Turtly",
       "properties": {
         "turtly.executablePath": {
           "type": "string",
           "default": "turtly",
-          "description": "Path to the turtly executable. Leave as turtly to search common install locations, or set an absolute path."
+          "description": "Path to the turtly executable. Leave as turtly to search common install locations, or set an absolute path. Used for the language server, debugger, and run commands."
         },
         "turtly.showSuppressed": {
           "type": "boolean",
           "default": false,
-          "description": "Pass --show-suppressed when running or checking a file."
+          "description": "Pass --show-suppressed when running a file."
         },
         "turtly.diagnostics.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Run `turtly check` while editing and show language errors as diagnostics."
+          "description": "Show language server compile and lint diagnostics while editing."
         }
       }
     }

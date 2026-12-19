@@ -58,6 +58,9 @@ builds up one idea at a time.
 
 ## What works today
 
+This page describes the unreleased developer-tooling work in addition to the
+published 26.51.3 scope.
+
 - Functions with defaults and named arguments, recursion, positional and keyed
   dictionaries, real `list` values, `record` and `enum` declarations, constants,
   loops, `match`, and friendly errors with a runtime call stack.
@@ -69,14 +72,28 @@ builds up one idea at a time.
   `values()`; and numeric functions `sin`, `cos`, `tan`, `log`, `exp`, `clamp`,
   and `now`.
 - A bytecode VM with no third-party runtime crates.
-- `run`, `check`, `new`, `install`, `export`, `info`, and `--update`.
+- A `turtly test` runner with `test_...` discovery, `before_each`/`after_each`
+  hooks, `assert`/`assert_eq`, `--filter`, and instruction coverage.
+- A `turtly lint` linter with documented rules, `--json` output, and safe fixes.
+- A stdio language server (`turtly lsp`) with diagnostics, completion, hover,
+  signature help, navigation, rename, highlights, symbols, folding,
+  formatting, and quick fixes.
+- A stdio debug adapter (`turtly dap`) with breakpoints, stepping, call stacks,
+  scopes, expandable variables, watches, and expression evaluation.
+- `turtly new` templates for console programs, libraries, apps, and games;
+  shell completions for bash, zsh, fish, and PowerShell; and a roff `man` page.
+- `run`, `check` (including `--json`), `test`, `lint`, `lsp`, `dap`, `repl`,
+  `new`, `completions`, `man`, `install`, `export`, `info`, and `--update`.
 - Exports as a standalone binary, ZIP, tar.gz, AppImage, deb, rpm, or AUR
   recipe.
 - A dependency-free VS Code/VSCodium extension with syntax highlighting,
-  snippets, completion, hover help, signature help, diagnostics, navigation,
-  rename, symbols, folding, and quick fixes. Install it from
+  snippets, language-server completion, hover, signatures, diagnostics,
+  navigation, rename, symbols, folding, formatting, quick fixes, and debugger
+  integration, plus Neovim, JetBrains, Zed, and Sublime packages. Install the
+  published extension from
   [Open VSX](https://open-vsx.org/extension/ennouhiadam/turtly) or the release
   VSIX.
+- Reusable `turtly-lsp` and `turtly-dap` binaries alongside `turtly`.
 - Linux x86_64, Windows x86_64, macOS Apple Silicon, and macOS Intel builds.
 
 ## Learn more

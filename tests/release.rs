@@ -59,6 +59,7 @@ properties = {item["name"]: item["value"] for item in component["properties"]}
 assert properties["source_commit"] == "testcommit"
 assert properties["extension_version"] == "0.2.2"
 assert properties["rust_toolchain"] == "rustc test"
+assert properties["published_binaries"] == "turtly,turtly-lsp,turtly-dap"
 "#,
         )
         .arg(&output)
@@ -82,8 +83,14 @@ fn release_workflow_checks_provenance_and_integrity() {
         "refs/tags/$GITHUB_REF_NAME^{commit}",
         "does not match Cargo.toml version",
         "echo \"commit=$commit\"",
-        "CARGO_TARGET_DIR=target-repro cargo build --release",
-        "cmp target/release/turtly target-repro/release/turtly",
+        "cargo build --release --bins",
+        "for binary in turtly turtly-lsp turtly-dap",
+        "Turtly-LSP-$VERSION-${{ matrix.name }}",
+        "Turtly-DAP-$VERSION-${{ matrix.name }}",
+        "linux-x86_64-lsp:Turtly-LSP-$VERSION-linux-x86_64",
+        "linux-x86_64-dap:Turtly-DAP-$VERSION-linux-x86_64",
+        "grep -q '^linux-x86_64-lsp.sha256=' turtly-manifest.txt",
+        "grep -q '^linux-x86_64-dap.sha256=' turtly-manifest.txt",
         "turtly-$VERSION.sbom.cdx.json",
         "cosign sign-blob --yes --output-signature SHA256SUMS.sig --output-certificate SHA256SUMS.pem SHA256SUMS",
         "cosign verify-blob",
@@ -93,6 +100,13 @@ fn release_workflow_checks_provenance_and_integrity() {
         assert!(
             workflow.contains(required),
             "release workflow is missing: {required}"
+        );
+    }
+    let cargo = fs::read_to_string(root.join("Cargo.toml")).expect("Cargo.toml should exist");
+    for binary in ["turtly", "turtly-lsp", "turtly-dap"] {
+        assert!(
+            cargo.contains(&format!("name = \"{binary}\"")),
+            "Cargo.toml is missing the {binary} binary"
         );
     }
 }

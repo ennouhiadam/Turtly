@@ -61,28 +61,37 @@ in the manifest does not match a file in the archive.
 
 The grammar test reads every file in `examples/`, applies the TextMate rules
 with a small scanner, and fails on any character that the grammar does not
-cover. The language helper tests use only Node's built-in `assert` module.
+cover. The language helper tests use only Node's built-in `assert` module. The
+LSP client tests exercise framing, request/response matching, errors, and a
+live `turtly lsp --stdio` round trip when `TURTLY_BIN` points at a Turtly
+executable.
 
 ```sh
 python3 test/grammar_test.py
 node test/language_test.js
+TURTLY_BIN=/path/to/turtly node test/lsp_test.js
 ```
 
-The repository test suite calls both scripts from `tests/vscode.rs` and checks
-that the VSIX contains `extension.js` and `language.js`.
+The repository test suite calls all three scripts from `tests/vscode.rs` and
+checks that the VSIX contains `extension.js` and `lsp.js`.
 
 ## Extension layout
 
-- `extension.js` registers commands, diagnostics, and VS Code providers.
-- `language.js` holds the dependency-free language data and pure helpers for
-  completion, hover, signatures, symbols, references, folding, and check
-  output parsing.
+- `extension.js` registers commands, debug support, document synchronization,
+  and VS Code providers backed by the language server.
+- `lsp.js` holds the dependency-free `Content-Length` framing, message reader,
+  and JSON-RPC client.
+- `language.js` holds dependency-free language data and pure helpers used by
+  the Node tests; editor features come from `turtly lsp`.
 - `test/language_test.js` tests `language.js` without loading VS Code.
+- `test/lsp_test.js` tests `lsp.js` and, with `TURTLY_BIN`, the real server.
 
-Diagnostics run `turtly check` on a temporary `.trtl` file containing the
-current editor buffer, debounce changes by 300 ms, and ignore stale results.
-They cover lexer, parser, and compiler errors; runtime errors appear in the
-terminal when a program runs.
+The extension spawns `turtly lsp --stdio` once, sends full-document changes as
+you type, and forwards provider requests to the server. `turtly.executablePath`
+chooses the executable; **Turtly: Restart Language Server** restarts it after a
+configuration change or crash. The debugger contribution returns a
+`DebugAdapterExecutable` for `turtly dap --stdio`; VS Code handles the Debug
+Adapter Protocol exchange, including breakpoints and stepping.
 
 ## Scope names
 

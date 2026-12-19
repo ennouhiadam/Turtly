@@ -720,6 +720,8 @@ output.nl();
 | `exp(n)` | number | `e` raised to `n` as `float` |
 | `clamp(value, low, high)` | three numbers | `value` limited to the range from `low` to `high` |
 | `now()` | no arguments | Unix time in seconds as `float` |
+| `assert(condition, message?)` | any value and optional text message | Raises a runtime error when `condition` is falsy |
+| `assert_eq(actual, expected)` | two values | Raises a runtime error unless the values are equal |
 
 Built-in functions do not accept named arguments.
 
@@ -752,6 +754,12 @@ friendly runtime errors. `clamp(value, low, high)` needs `low <= high`, returns
 an `int` when all three arguments are whole numbers, and a `float` otherwise.
 `now()` reads the host clock and returns Unix seconds as a `float`; it is not
 deterministic and is not for cryptographic use.
+
+`assert(condition)` raises a friendly runtime error when `condition` is falsy.
+`assert(condition, message)` uses the given text as the failure message; a
+non-text message is a friendly runtime error. `assert_eq(actual, expected)`
+uses ordinary value equality and reports both values when they differ. These
+built-ins work in any program and are intended for `turtly test` files.
 
 ## 13. Rounding
 
@@ -984,3 +992,69 @@ output.nl("First ten Fibonacci numbers:");
 output.nl(results);
 output.nl("Rounded: " + round(3.14159[near:2]));
 ```
+
+
+## 20. Developer tooling
+
+The command line tools are specified in [documentation.md](../documentation.md).
+This section records the contracts they share with the language.
+
+- `turtly check` compiles without running. `--json` prints one object with
+  `ok`, `file`, `instructions`, and `errors`; each error has `line`, `column`,
+  `message`, and `source`.
+- `turtly test` discovers zero-argument top-level functions whose names start
+  with `test_`. Each test runs in a fresh VM after the file's top-level
+  statements are re-run. `before_each()` and `after_each()` run around each
+  test when present, and `--filter` selects tests by name substring. Test
+  assertions use the `assert` and `assert_eq` built-ins. Coverage counts
+  executed bytecode instructions per file, not branches.
+- `turtly lint` reports diagnostics with a stable rule name and severity.
+  Compile errors short-circuit the file as `compile-error`. Warning rules are
+  `unused-variable`, `unused-parameter`, `unused-function`, `unused-type`,
+  `unused-import`, `unused-global`, `unreachable-code`, `empty-block`, and
+  `self-assignment`. Names beginning with `_` are exempt from unused-name
+  rules. Only `unused-import` is fixable, by removing that import line under
+  `--fix`. Linting a folder skips hidden entries, `target`, and symbolic links.
+- `turtly lint --json` prints one object with `ok`, `fixed`, `warnings`,
+  `errors`, and `files`; each file has `file` and `diagnostics`, and each
+  diagnostic has `rule`, `severity`, `line`, `column`, `message`, and
+  `fixable`.
+- `turtly lsp` speaks LSP over stdio. It publishes compile and lint
+  diagnostics on document open/change/save and clears them on close, and
+  answers completion, hover, signatureHelp, definition, references,
+  prepareRename, rename, documentSymbol, documentHighlight, foldingRange,
+  formatting, and codeAction. Positions use zero-based lines and UTF-16 code
+  units. Formatting only trims trailing whitespace outside strings/comments and
+  ensures a final newline; references, highlights, rename, and formatting
+  cover the current document. Unknown requests use JSON-RPC error `-32601` and
+  invalid or unopened-document requests use `-32602`. The server exits `0`
+  after `shutdown` then `exit`, and `1` otherwise. Only `--stdio` is accepted;
+  other options are usage errors.
+- `turtly dap` speaks the Debug Adapter Protocol over stdio with
+  `Content-Length` framing. It supports `initialize`, `launch` (`program`,
+  optional `cwd` for a relative program path, and optional `stopOnEntry`),
+  `setBreakpoints`, `setExceptionBreakpoints`, `configurationDone`, `threads`,
+  `continue`, `next`, `stepIn`, `stepOut`, `pause`, `terminate`, `disconnect`,
+  `stackTrace`, `scopes`, `variables`, `evaluate`, and `source`. It runs one
+  thread named `main`; scopes expose `Locals` and `Globals`; container values
+  expand lists, dictionaries, and records; `evaluate` runs an expression in the
+  paused frame. Stdout and stderr become `output` events. Runtime failures
+  emit stderr output, `exited` with code `1`, and `terminated`; success emits
+  `exited` with code `0` and `terminated`. `attach` and unsupported requests
+  return a failed response. Only `--stdio` is accepted.
+- `turtly-lsp` and `turtly-dap` are standalone binaries that call the same
+  command handlers as `turtly lsp` and `turtly dap`.
+- `turtly new <folder> [--template console|library|app|game]` scaffolds the
+  selected template, defaulting to `console`. Each template writes
+  `turtly.toml`, `README.md`, `main.trtl`, and its template files; `library`,
+  `app`, and `game` include `tests/` files runnable with `turtly test .`.
+  Unknown templates, missing values, and non-empty folders fail with exit code
+  `2`.
+- `turtly completions <bash|zsh|fish|powershell>` writes a completion script
+  for the named shell to stdout. `turtly man` writes a roff man page to stdout.
+  Unknown shells, options, or extra arguments are usage errors.
+- `turtly repl` evaluates statements and expressions in a persistent session
+  with `_` holding the last expression value. History is stored under the
+  user's data folder. Programs that call `input()` need `turtly run`.
+- All tools return exit code `0` on success, `1` on a language, test, or lint
+  failure, and `2` on a command-line usage error.

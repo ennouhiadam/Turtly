@@ -87,7 +87,7 @@ jobs:
           if-no-files-found: error
 
   runtime:
-    name: Build runtime (${{ matrix.name }})
+    name: Build runtime and tool binaries (${{ matrix.name }})
     needs: verify
     runs-on: ${{ matrix.os }}
     strategy:
@@ -157,46 +157,59 @@ jobs:
         shell: bash
         env:
           RUSTFLAGS: ${{ matrix.rustflags }}
-        run: cargo build --release
+        run: cargo build --release --bins
 
       - name: Verify reproducible Linux build
         if: matrix.name == 'linux-x86_64'
         shell: bash
         run: |
           rm -rf target-repro
-          CARGO_TARGET_DIR=target-repro cargo build --release
-          cmp target/release/turtly target-repro/release/turtly
+          CARGO_TARGET_DIR=target-repro cargo build --release --bins
+          for binary in turtly turtly-lsp turtly-dap
+          do
+            cmp "target/release/$binary" "target-repro/release/$binary"
+          done
 
       - name: Check Linux glibc requirements
         if: matrix.name == 'linux-x86_64'
         shell: bash
         run: |
-          runtime_max=$(objdump -T target/release/turtly | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
-          if [ -z "$runtime_max" ]; then
-            echo "Could not read the glibc requirements" >&2
-            exit 1
-          fi
-          echo "Runtime requires at most ${runtime_max}"
-          newest=$(printf '%s\n%s\n' GLIBC_2.35 "$runtime_max" | sort -V | tail -1)
-          if [ "$newest" != "GLIBC_2.35" ]; then
-            echo "The Linux runtime requires a newer glibc than 2.35" >&2
-            exit 1
-          fi
+          for binary in turtly turtly-lsp turtly-dap
+          do
+            runtime_max=$(objdump -T "target/release/$binary" | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
+            if [ -z "$runtime_max" ]; then
+              echo "Could not read the glibc requirements for $binary" >&2
+              exit 1
+            fi
+            echo "$binary requires at most ${runtime_max}"
+            newest=$(printf '%s\n%s\n' GLIBC_2.35 "$runtime_max" | sort -V | tail -1)
+            if [ "$newest" != "GLIBC_2.35" ]; then
+              echo "The Linux binary $binary requires a newer glibc than 2.35" >&2
+              exit 1
+            fi
+          done
 
-      - name: Sign the macOS runtime
+      - name: Sign the macOS binaries
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          codesign --force --sign - target/release/turtly
-          codesign --verify --verbose=2 target/release/turtly
+          for binary in turtly turtly-lsp turtly-dap
+          do
+            codesign --force --sign - "target/release/$binary"
+            codesign --verify --verbose=2 "target/release/$binary"
+          done
 
-      - name: Stage the runtime asset
+      - name: Stage the runtime and tool assets
         shell: bash
         env:
           VERSION: ${{ needs.verify.outputs.version }}
         run: |
           mkdir -p artifacts
           cp "${{ matrix.binary }}" "artifacts/Turtly-$VERSION-${{ matrix.name }}${{ matrix.suffix }}"
+          lsp_binary="target/release/turtly-lsp${{ matrix.suffix }}"
+          dap_binary="target/release/turtly-dap${{ matrix.suffix }}"
+          cp "$lsp_binary" "artifacts/Turtly-LSP-$VERSION-${{ matrix.name }}${{ matrix.suffix }}"
+          cp "$dap_binary" "artifacts/Turtly-DAP-$VERSION-${{ matrix.name }}${{ matrix.suffix }}"
 
       - name: Upload the runtime
         uses: actions/upload-artifact@v4
@@ -288,7 +301,15 @@ jobs:
               "linux-x86_64:Turtly-$VERSION-linux-x86_64" \
               "windows-x86_64:Turtly-$VERSION-windows-x86_64.exe" \
               "macos-arm64:Turtly-$VERSION-macos-arm64" \
-              "macos-x86_64:Turtly-$VERSION-macos-x86_64"
+              "macos-x86_64:Turtly-$VERSION-macos-x86_64" \
+              "linux-x86_64-lsp:Turtly-LSP-$VERSION-linux-x86_64" \
+              "windows-x86_64-lsp:Turtly-LSP-$VERSION-windows-x86_64.exe" \
+              "macos-arm64-lsp:Turtly-LSP-$VERSION-macos-arm64" \
+              "macos-x86_64-lsp:Turtly-LSP-$VERSION-macos-x86_64" \
+              "linux-x86_64-dap:Turtly-DAP-$VERSION-linux-x86_64" \
+              "windows-x86_64-dap:Turtly-DAP-$VERSION-windows-x86_64.exe" \
+              "macos-arm64-dap:Turtly-DAP-$VERSION-macos-arm64" \
+              "macos-x86_64-dap:Turtly-DAP-$VERSION-macos-x86_64"
             do
               key="${pair%%:*}"
               file="${pair#*:}"
@@ -312,6 +333,8 @@ jobs:
           grep -q '^extension=' turtly-manifest.txt
           grep -q '^commit=' turtly-manifest.txt
           grep -q '^vsix.sha256=' turtly-manifest.txt
+          grep -q '^linux-x86_64-lsp.sha256=' turtly-manifest.txt
+          grep -q '^linux-x86_64-dap.sha256=' turtly-manifest.txt
           test -f "turtly-${{ needs.verify.outputs.version }}.sbom.cdx.json"
 
       - name: Write checksums
@@ -354,7 +377,9 @@ jobs:
           Built from source commit \`$COMMIT\` on tag \`$GITHUB_REF_NAME\`.
           Editor extension version: \`$EXTENSION\`.
 
-          The runtime binaries and VSIX are built from this commit. The universal
+          The runtime binaries, the reusable \`Turtly-LSP-$VERSION-<platform>\` and
+          \`Turtly-DAP-$VERSION-<platform>\` language server and debug adapter
+          binaries, and the VSIX are built from this commit. The universal
           installer assets are unchanged builds from the separate installer
           project, carried forward from the newest earlier release so the stable
           download links keep working. Their SHA-256 values are recorded in
@@ -372,6 +397,10 @@ jobs:
           - **macOS Apple Silicon**: extract \`Turtly-Installer-macos-arm64.tar.gz\`, then run \`./Turtly-Installer-macos-arm64\`.
           - **macOS Intel**: extract \`Turtly-Installer-macos-x86_64.tar.gz\`, then run \`./Turtly-Installer-macos-x86_64\`.
           - **Editor extension only**: download \`turtly-$EXTENSION.vsix\`.
+          - **Language server or debug adapter**: download the matching
+            \`Turtly-LSP-$VERSION-<platform>\` or \`Turtly-DAP-$VERSION-<platform>\`
+            binary (\`.exe\` on Windows). They speak LSP and DAP over stdio and
+            accept \`--stdio\` for clients that pass it.
 
           The Linux installer needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
           Linux Mint 21, and later releases). On Windows, the installer asks before

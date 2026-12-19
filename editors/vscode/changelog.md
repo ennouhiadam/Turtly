@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Move completion, hover, signature help, definition, references, rename,
+  highlights, symbols, folding, formatting, code actions, and diagnostics to
+  `turtly lsp --stdio` through a dependency-free JSON-RPC client.
+- Add a Turtly debugger contribution that launches `turtly dap --stdio` for
+  breakpoints, stepping, stack frames, scopes, variables, watches, and
+  expression evaluation.
+- Add **Turtly: Restart Language Server** and keep diagnostics configurable
+  with `turtly.diagnostics.enabled`.
+- Add Node tests for LSP framing and the JSON-RPC client, including a live
+  round trip with the Turtly language server, and package `lsp.js` in the VSIX.
+- Version remains 0.2.2; publish this behavior only with a Turtly build that
+  includes `turtly lsp` and `turtly dap`.
+
 ## 0.2.2
 
 - Update the extension metadata and documentation for Turtly 26.51.3.

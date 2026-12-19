@@ -2428,38 +2428,269 @@ pub fn default_output(info: &AppInfo, format: &str) -> PathBuf {
     }
 }
 
-pub fn scaffold_files(display_name: &str, id: &str) -> Vec<(String, String)> {
-    let main = format!("output.nl(\"Hello from {display_name}!\");\n");
-    let manifest = format!(
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProjectTemplate {
+    Console,
+    Library,
+    App,
+    Game,
+}
+
+impl ProjectTemplate {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "console" => Some(Self::Console),
+            "library" => Some(Self::Library),
+            "app" => Some(Self::App),
+            "game" => Some(Self::Game),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Console => "console",
+            Self::Library => "library",
+            Self::App => "app",
+            Self::Game => "game",
+        }
+    }
+}
+
+fn manifest_file(display_name: &str, id: &str) -> String {
+    format!(
         "name = \"{display_name}\"\n\
          id = \"{id}\"\n\
          version = \"0.1.0\"\n\
          entry = \"main.trtl\"\n\
          permissions = [\"console\", \"input\"]\n"
-    );
-    let readme = format!(
-        "# {display_name}\n\n\
-         A Turtly project.\n\n\
-         ```sh\n\
-         turtly run main.trtl\n\
-         ```\n\n\
-         Build a desktop app:\n\n\
-         ```sh\n\
-         turtly export main.trtl --format app\n\
-         ```\n\n\
-         Build a Debian installer:\n\n\
-         ```sh\n\
-         turtly export main.trtl --format deb\n\
-         ```\n"
-    );
-    vec![
-        ("main.trtl".to_string(), main),
-        ("turtly.toml".to_string(), manifest),
-        ("README.md".to_string(), readme),
-    ]
+    )
+}
+
+fn readme_file(display_name: &str, template: ProjectTemplate, files: &[&str]) -> String {
+    let listing = files
+        .iter()
+        .map(|file| format!("  {file}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let body = match template {
+        ProjectTemplate::Console => {
+            "A Turtly console program.\n\n\
+             Run it:\n\n\
+             ```sh\n\
+             turtly run main.trtl\n\
+             ```\n\n\
+             Build a standalone app:\n\n\
+             ```sh\n\
+             turtly export main.trtl --format app\n\
+             ```\n\n\
+             Build a Debian package:\n\n\
+             ```sh\n\
+             turtly export main.trtl --format deb\n\
+             ```\n"
+        }
+        ProjectTemplate::Library => {
+            "A reusable Turtly library with exported functions and tests.\n\n\
+             Run the demo entry program:\n\n\
+             ```sh\n\
+             turtly run main.trtl\n\
+             ```\n\n\
+             Run the tests:\n\n\
+             ```sh\n\
+             turtly test .\n\
+             ```\n\n\
+             Other files import the library with `import \"lib.trtl\";` and call\n\
+             its exported functions.\n"
+        }
+        ProjectTemplate::App => {
+            "A Turtly console app that reads input and includes tests.\n\n\
+             Run it:\n\n\
+             ```sh\n\
+             turtly run main.trtl\n\
+             ```\n\n\
+             Run the tests:\n\n\
+             ```sh\n\
+             turtly test .\n\
+             ```\n\n\
+             Build a standalone app or installer:\n\n\
+             ```sh\n\
+             turtly export main.trtl --format app\n\
+             turtly export main.trtl --format deb\n\
+             ```\n"
+        }
+        ProjectTemplate::Game => {
+            "A small number-guessing game with tests.\n\n\
+             Run it:\n\n\
+             ```sh\n\
+             turtly run main.trtl\n\
+             ```\n\n\
+             Run the tests:\n\n\
+             ```sh\n\
+             turtly test .\n\
+             ```\n\n\
+             Build a standalone app or installer:\n\n\
+             ```sh\n\
+             turtly export main.trtl --format app\n\
+             turtly export main.trtl --format deb\n\
+             ```\n"
+        }
+    };
+    format!("# {display_name}\n\n{body}\n## Files\n\n```text\n{listing}\n```\n")
+}
+
+pub fn scaffold_files(display_name: &str, id: &str) -> Vec<(String, String)> {
+    scaffold_files_for(display_name, id, ProjectTemplate::Console)
+}
+
+pub fn scaffold_files_for(
+    display_name: &str,
+    id: &str,
+    template: ProjectTemplate,
+) -> Vec<(String, String)> {
+    let manifest = manifest_file(display_name, id);
+    let mut files: Vec<(String, String)> = Vec::new();
+    match template {
+        ProjectTemplate::Console => {
+            let main = format!("output.nl(\"Hello from {display_name}!\");\n");
+            files.push(("main.trtl".to_string(), main));
+            files.push(("turtly.toml".to_string(), manifest));
+            let readme = readme_file(display_name, template, &["main.trtl", "turtly.toml"]);
+            files.push(("README.md".to_string(), readme));
+        }
+        ProjectTemplate::Library => {
+            let library = format!(
+                "export func greet(name):\n\
+                 \x20   return \"Hello from {display_name}, \" + name + \"!\";\n\
+                 \n\
+                 export func add(a, b):\n\
+                 \x20   return a + b;\n"
+            );
+            let main = "import \"lib.trtl\";\n\n\
+                        output.nl(greet(\"Turtly\"));\n\
+                        output.nl(add(2, 3));\n"
+                .to_string();
+            let tests = format!(
+                "import \"../lib.trtl\";\n\
+                 \n\
+                 func test_greet():\n\
+                 \x20   assert_eq(greet(\"Ada\"), \"Hello from {display_name}, Ada!\");\n\
+                 \n\
+                 func test_add():\n\
+                 \x20   assert_eq(add(2, 3), 5);\n"
+            );
+            files.push(("lib.trtl".to_string(), library));
+            files.push(("main.trtl".to_string(), main));
+            files.push(("tests/lib_test.trtl".to_string(), tests));
+            files.push(("turtly.toml".to_string(), manifest));
+            let readme = readme_file(
+                display_name,
+                template,
+                &[
+                    "lib.trtl",
+                    "main.trtl",
+                    "tests/lib_test.trtl",
+                    "turtly.toml",
+                ],
+            );
+            files.push(("README.md".to_string(), readme));
+        }
+        ProjectTemplate::App => {
+            let greeting = "export func greeting(name):\n\
+                            \x20   return \"Hello, \" + name + \"!\";\n"
+                .to_string();
+            let main = format!(
+                "import \"greeting.trtl\";\n\
+                 \n\
+                 output.nl(\"Welcome to {display_name}!\");\n\
+                 let name = input(\"What's your name? \");\n\
+                 output.nl(greeting(name));\n"
+            );
+            let tests = "import \"../greeting.trtl\";\n\
+                         \n\
+                         func test_greeting():\n\
+                         \x20   assert_eq(greeting(\"Ada\"), \"Hello, Ada!\");\n"
+                .to_string();
+            files.push(("greeting.trtl".to_string(), greeting));
+            files.push(("main.trtl".to_string(), main));
+            files.push(("tests/greeting_test.trtl".to_string(), tests));
+            files.push(("turtly.toml".to_string(), manifest));
+            let readme = readme_file(
+                display_name,
+                template,
+                &[
+                    "greeting.trtl",
+                    "main.trtl",
+                    "tests/greeting_test.trtl",
+                    "turtly.toml",
+                ],
+            );
+            files.push(("README.md".to_string(), readme));
+        }
+        ProjectTemplate::Game => {
+            let compare = "export func compare(guess, target):\n\
+                           \x20   if guess < target:\n\
+                           \x20       return \"Too low!\";\n\
+                           \x20   elif guess > target:\n\
+                           \x20       return \"Too high!\";\n\
+                           \x20   return \"You got it!\";\n"
+                .to_string();
+            let main = format!(
+                "import \"lib/compare.trtl\";\n\
+                 \n\
+                 let target = random(1, 100);\n\
+                 let tries = 0;\n\
+                 \n\
+                 output.nl(\"Welcome to {display_name}!\");\n\
+                 output.nl(\"Guess a number from 1 to 100.\");\n\
+                 while true:\n\
+                 \x20   let guess = int(input(\"Your guess: \"));\n\
+                 \x20   let tries += 1;\n\
+                 \x20   let message = compare(guess, target);\n\
+                 \x20   if guess == target:\n\
+                 \x20       output.nl(message + \" You finished in \" + tries + \" tries!\");\n\
+                 \x20       break;\n\
+                 \x20   output.nl(message);\n"
+            );
+            let tests = "import \"../lib/compare.trtl\";\n\
+                         \n\
+                         func test_low():\n\
+                         \x20   assert_eq(compare(2, 5), \"Too low!\");\n\
+                         \n\
+                         func test_high():\n\
+                         \x20   assert_eq(compare(9, 5), \"Too high!\");\n\
+                         \n\
+                         func test_equal():\n\
+                         \x20   assert_eq(compare(5, 5), \"You got it!\");\n"
+                .to_string();
+            files.push(("lib/compare.trtl".to_string(), compare));
+            files.push(("main.trtl".to_string(), main));
+            files.push(("tests/compare_test.trtl".to_string(), tests));
+            files.push(("turtly.toml".to_string(), manifest));
+            let readme = readme_file(
+                display_name,
+                template,
+                &[
+                    "lib/compare.trtl",
+                    "main.trtl",
+                    "tests/compare_test.trtl",
+                    "turtly.toml",
+                ],
+            );
+            files.push(("README.md".to_string(), readme));
+        }
+    }
+    files
 }
 
 pub fn create_project(dir: &Path, display_name: &str) -> Result<Vec<PathBuf>, String> {
+    create_project_with_template(dir, display_name, ProjectTemplate::Console)
+}
+
+pub fn create_project_with_template(
+    dir: &Path,
+    display_name: &str,
+    template: ProjectTemplate,
+) -> Result<Vec<PathBuf>, String> {
     if dir.exists() {
         let mut entries = fs::read_dir(dir)
             .map_err(|e| format!("I couldn't look inside `{}`: {e}", dir.display()))?;
@@ -2482,8 +2713,12 @@ pub fn create_project(dir: &Path, display_name: &str) -> Result<Vec<PathBuf>, St
         id
     };
     let mut written = Vec::new();
-    for (name, contents) in scaffold_files(display_name, &id) {
+    for (name, contents) in scaffold_files_for(display_name, &id, template) {
         let path = dir.join(name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("I couldn't create `{}`: {e}", parent.display()))?;
+        }
         fs::write(&path, contents)
             .map_err(|e| format!("I couldn't write `{}`: {e}", path.display()))?;
         written.push(path);

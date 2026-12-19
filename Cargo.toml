@@ -15,6 +15,14 @@ path = "src/lib.rs"
 name = "turtly"
 path = "src/main.rs"
 
+[[bin]]
+name = "turtly-lsp"
+path = "src/bin/turtly-lsp.rs"
+
+[[bin]]
+name = "turtly-dap"
+path = "src/bin/turtly-dap.rs"
+
 [profile.release]
 opt-level = 3
 lto = "fat"

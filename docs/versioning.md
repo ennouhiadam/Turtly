@@ -13,7 +13,7 @@ Turtly uses calendar week versions in the form `YY.WW.P`:
 - `YY` is the last two digits of the year. For example, `26` means 2026.
 - `WW` is the ISO week number for the release week. `51` means week 51.
 - `P` is the patch number for changes released during that week. It starts at
-  `0` and increases with each release in the same year/week.
+  `0` and increases with each release in the same week.
 - `26.51.3` means 2026, ISO week 51, patch 3.
 - Bug, crash, security, packaging, tooling, documentation, and language changes
   use the next patch number while the version remains in the same year/week.

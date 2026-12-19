@@ -61,6 +61,7 @@ def main():
         {"name": "source_commit", "value": args.commit or "unknown"},
         {"name": "extension_version", "value": args.extension or "unknown"},
         {"name": "rust_toolchain", "value": args.toolchain or "unknown"},
+        {"name": "published_binaries", "value": "turtly,turtly-lsp,turtly-dap"},
         {"name": "release_profile", "value": "opt-level=3,lto=fat,codegen-units=1,panic=abort,strip=true"},
     ]
     document = {

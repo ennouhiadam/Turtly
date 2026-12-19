@@ -1,0 +1,7 @@
+id = "turtly"
+name = "Turtly"
+version = "0.1.0"
+schema_version = 1
+authors = ["ennouhiadam"]
+description = "Unreleased Turtly language support skeleton: language metadata and queries. A tree-sitter grammar is not published yet."
+repository = "https://github.com/ennouhiadam/Turtly"

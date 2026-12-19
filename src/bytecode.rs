@@ -39,6 +39,8 @@ pub enum Builtin {
     Exp,
     Clamp,
     Now,
+    Assert,
+    AssertEq,
 }
 
 impl Builtin {
@@ -71,6 +73,8 @@ impl Builtin {
             Builtin::Range => "range",
             Builtin::Round => "round",
             Builtin::Random => "random",
+            Builtin::Assert => "assert",
+            Builtin::AssertEq => "assert_eq",
         }
     }
 
@@ -100,6 +104,8 @@ impl Builtin {
             | Builtin::Exp => (1, 1),
             Builtin::Clamp => (3, 3),
             Builtin::Now => (0, 0),
+            Builtin::Assert => (1, 2),
+            Builtin::AssertEq => (2, 2),
         }
     }
 }
@@ -133,6 +139,8 @@ pub fn builtin_by_name(name: &str) -> Option<Builtin> {
         "exp" => Builtin::Exp,
         "clamp" => Builtin::Clamp,
         "now" => Builtin::Now,
+        "assert" => Builtin::Assert,
+        "assert_eq" => Builtin::AssertEq,
         _ => return None,
     })
 }

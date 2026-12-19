@@ -57,6 +57,7 @@ struct Compiler {
     max_locals: u32,
     in_function: bool,
     loops: Vec<LoopPatch>,
+    start_line: Option<u32>,
 }
 
 pub fn compile(source: &str) -> Result<Program, Error> {
@@ -76,6 +77,7 @@ pub fn compile_file(path: impl AsRef<std::path::Path>) -> Result<Program, Error>
         &source,
         CompileOptions {
             source_path: Some(path.to_path_buf()),
+            start_line: None,
         },
     )
 }
@@ -83,6 +85,7 @@ pub fn compile_file(path: impl AsRef<std::path::Path>) -> Result<Program, Error>
 #[derive(Debug, Default, Clone)]
 pub struct CompileOptions {
     pub source_path: Option<std::path::PathBuf>,
+    pub start_line: Option<u32>,
 }
 
 pub fn compile_with_options(source: &str, options: CompileOptions) -> Result<Program, Error> {
@@ -96,7 +99,18 @@ pub fn compile_with_options(source: &str, options: CompileOptions) -> Result<Pro
     let mut statements = parse(tokens).map_err(|e| e.attach_source(&normalized))?;
     statements.retain(|stmt| !matches!(stmt.kind, StmtKind::Import { .. }));
     statements.splice(0..0, loaded_modules);
+    compile_statements(source, statements, options)
+}
+
+pub fn compile_statements(
+    source: &str,
+    mut statements: Vec<Stmt>,
+    options: CompileOptions,
+) -> Result<Program, Error> {
+    let normalized = crate::lexer::normalize_source(source);
+    statements.retain(|stmt| !matches!(stmt.kind, StmtKind::Import { .. }));
     let mut program = Compiler::new(source)
+        .with_start_line(options.start_line)
         .compile(statements)
         .map_err(|e| e.attach_source(&normalized))?;
     program.source = normalized;
@@ -233,7 +247,13 @@ impl Compiler {
             max_locals: 0,
             in_function: false,
             loops: Vec::new(),
+            start_line: None,
         }
+    }
+
+    fn with_start_line(mut self, start_line: Option<u32>) -> Self {
+        self.start_line = start_line;
+        self
     }
 
     fn err(&self, line: u32, message: impl Into<String>) -> Error {
@@ -254,6 +274,11 @@ impl Compiler {
 
         self.reset_function("<main>", false, top_suppressed);
         for stmt in &statements {
+            if let Some(start) = self.start_line {
+                if stmt.line < start {
+                    continue;
+                }
+            }
             self.compile_statement(stmt, top_suppressed)?;
         }
         self.emit(Op::Halt, 1);
@@ -574,7 +599,16 @@ impl Compiler {
     }
 
     fn is_top_level_func(&self, stmt: &Stmt) -> bool {
-        !self.in_function && matches!(stmt.kind, StmtKind::Func { .. })
+        if self.in_function {
+            return false;
+        }
+        match &stmt.kind {
+            StmtKind::Func { .. } => true,
+            StmtKind::Export { declaration } => {
+                matches!(declaration.kind, StmtKind::Func { .. })
+            }
+            _ => false,
+        }
     }
 
     fn compile_statement_inner(&mut self, stmt: &Stmt, protected: bool) -> Result<(), Error> {

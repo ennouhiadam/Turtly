@@ -21,6 +21,7 @@ CONTENT_TYPES = """<?xml version="1.0" encoding="utf-8"?>
 FILES = [
     "package.json",
     "extension.js",
+    "lsp.js",
     "language.js",
     "language-configuration.json",
     "syntaxes/turtly.tmLanguage.json",
@@ -114,6 +115,7 @@ def build(output):
             "extension.vsixmanifest",
             "extension/package.json",
             "extension/extension.js",
+            "extension/lsp.js",
             "extension/language.js",
             "extension/syntaxes/turtly.tmLanguage.json",
             "extension/snippets/turtly.json",

@@ -19,13 +19,23 @@ Shipped and tested:
 - text methods `split`, `join`, `trim`, `replace`, `starts_with`, and
   `ends_with`, plus numeric functions `sin`, `cos`, `tan`, `log`, `exp`,
   `clamp`, and `now`;
-- the command line: `run`, `check`, `new`, `install`, `export`, `info`,
-  `--update`, `--version`, and `--help`;
+- the command line: `run`, `check` (including `--json`), `test`, `lint`, `lsp`,
+  `dap`, `repl`, `new` with `console`/`library`/`app`/`game` templates,
+  `completions`, `man`, `install`, `export`, `info`, `--update`, `--version`,
+  and `--help`;
+- the `turtly test` runner with zero-argument `test_...` discovery, `--filter`,
+  `before_each`/`after_each` hooks, `assert`/`assert_eq`, fresh top-level setup
+  per test, failure output capture, and per-file instruction coverage;
+- a stdio debug adapter (`turtly dap`) with launch, breakpoints, stepping,
+  pause, call stack, locals and globals scopes, expandable variables,
+  expression evaluation, and source lookup;
+- shell completions for bash, zsh, fish, and PowerShell, a roff man page, and
+  reusable `turtly-lsp` and `turtly-dap` binaries;
 - exports as an app binary, ZIP, tar.gz, AppImage, deb, rpm, and AUR recipe;
 - a narrow permission model for `console`, `input`, and `filesystem`;
-- the VS Code / VSCodium editor extension with highlighting, snippets,
-  completion, hover, signature help, compile-time diagnostics, navigation,
-  rename, symbols, folding, and quick fixes;
+- the VS Code / VSCodium extension with highlighting, snippets,
+  language-server features, diagnostics, and debug adapter integration, plus
+  Neovim, JetBrains, Zed, and Sublime package skeletons;
 - Linux x86_64, Windows x86_64, macOS arm64, and macOS x86_64 builds.
 
 Not shipped in 26.51.3:
@@ -44,7 +54,10 @@ Not shipped in 26.51.3:
 - `try/catch` catches runtime and host failures; lexer, parser, compile, and
   unresolved-name errors cannot be caught;
 - no classes, inheritance, tuple, or set types, and no stable package format;
-- no REPL, formatter, linter, test runner, or debugger;
+- the REPL (`turtly repl`), machine-readable checks (`turtly check --json`),
+  the test runner (`turtly test`), the linter (`turtly lint`), the stdio
+  language server (`turtly lsp`), and the stdio debug adapter (`turtly dap`)
+  exist; there is no general formatter yet;
 - no network, process spawning, environment access, clipboard access, or
   threads in programs;
 - the desktop installer is distributed separately and is not source code in
@@ -82,6 +95,32 @@ Not shipped in 26.51.3:
   examples, not passwords, tokens, or security decisions.
 - `sleep` blocks the single console thread. Long sleeps do not release the
   terminal and are not a timer or animation loop.
+- `turtly test` reports per-file instruction coverage, not branch coverage, and
+  runs tests sequentially. Top-level setup is re-run for every test so state
+  stays isolated; there are no fixtures, mocks, or test grouping beyond name
+  filters.
+- `turtly lint` is a single-pass static check, not a type checker: unused-code
+  rules are name-based, `unreachable-code` reports only the first statement
+  after a block terminator, and only `unused-import` has an automatic fix.
+  Diagnostic columns are not filled except for compiler errors.
+- `turtly lsp` formatting only trims trailing whitespace and adds a final
+  newline; it does not re-indent. References and rename match identifier text in
+  the current document rather than resolving every scope, definition follows
+  same-document declarations and relative imported function exports, and there
+  is no workspace-wide index, semantic highlighting, or inlay hint support yet.
+- `turtly dap` runs the whole program from the start; it cannot attach to a
+  process, restart on the fly, evaluate conditional or hit-count breakpoints,
+  set variables, or step backwards. Locals are shown for the selected paused
+  frame, and `input()` returns no value while debugging.
+- The editor packages are at different maturity levels: the VS Code extension
+  is built and tested, the Neovim package is a Lua setup module, the JetBrains
+  directory is metadata plus LSP4IJ instructions rather than a built plugin,
+  and Zed needs a published tree-sitter grammar before distribution. Only the
+  Sublime syntax definition is standalone; its language server support comes
+  from the separate LSP package.
+- `turtly new` scaffolds starter templates, not a dependency manager; package
+  installation, lockfiles, and registries remain out of scope until later
+  milestones.
 
 ## Files and permissions
 
@@ -99,14 +138,24 @@ Not shipped in 26.51.3:
 
 ## Editor, packaging, and platform limits
 
-- The editor extension runs `turtly check` on a temporary copy of the current
-  buffer. Diagnostics cover lexer, parser, and compile errors. Runtime errors
-  appear in the terminal when the program runs, not inline in the editor.
-- Hover, completion, signatures, definition, references, rename, symbols, and
-  highlights are single-file and heuristic for Turtly's small scope rules; they
-  do not replace the compiler. Rename only accepts valid non-reserved names.
-- There is no formatter or code action beyond the two exact quick fixes for
-  `colour` -> `color` and a single comparison `=` -> `==`.
+- The editor extension talks to `turtly lsp --stdio` for completion, hover,
+  signatures, navigation, rename, highlights, symbols, folding, formatting,
+  code actions, and diagnostics, and to `turtly dap --stdio` for debugging.
+  Diagnostics publish compile and lint findings; runtime errors appear as
+  debug output or in the terminal. Unreleased tooling requires a Turtly build
+  with `turtly lsp` and `turtly dap`.
+- Language-server features are single-document: completion, hover, signatures,
+  definition, references, rename, symbols, highlights, folding, formatting,
+  and code actions do not replace the compiler. Rename only accepts valid
+  non-reserved names, and quick fixes cover unused import removal, `colour` to
+  `color`, and a single comparison `=` to `==`.
+- The debug adapter handles one program on one thread and expands values by
+  index or key; it does not support attach, restart, conditional breakpoints,
+  variable mutation, or reverse stepping.
+- Other editor packages are skeletons: Neovim starts the language server from
+  Lua, JetBrains ships plugin metadata and LSP4IJ setup notes, Zed records a
+  language configuration but needs a published tree-sitter grammar, and Sublime
+  includes syntax highlighting plus LSP package settings.
 - Exported apps on Windows are unsigned, and macOS builds are ad-hoc signed by
   default unless `--sign` supplies a Developer ID. Gatekeeper and SmartScreen
   warnings are expected. Ad-hoc signing is not notarization.
@@ -156,7 +205,12 @@ quoting them.
 | Malformed input does not panic | `tests/robustness.rs`, fuzz targets, `fuzz/` workflow |
 | Exports and payloads work | `tests/packaging.rs`, Linux packaging smoke tests in CI |
 | No third-party runtime crates | `Cargo.toml`, generated SBOM, release workflow |
-| Editor features work | `editors/vscode/test/language_test.js`, `tests/vscode.rs` |
+| Editor features work | `editors/vscode/test/language_test.js`, `tests/vscode.rs`, `tests/editors.rs` |
+| Test discovery, hooks, and assertions work | `documentation.md`, `tests/cli.rs` |
+| Lint rules, JSON output, and fixes work | `documentation.md`, `tests/cli.rs` |
+| Language server protocol features work | `documentation.md`, `tests/lsp.rs`, `editors/vscode/test/lsp_test.js` |
+| Debug adapter protocol features work | `documentation.md`, `tests/dap.rs` |
+| Templates, completions, and man page work | `documentation.md`, `tests/packaging.rs`, `tests/cli.rs` |
 | Benchmarks are reproducible | [bench/readme.md](../bench/readme.md), [bench/results.md](../bench/results.md) |
 | Release integrity | [releases.md](releases.md), `.github/workflows/release.yml` |
 | Versioning and support | [versioning.md](versioning.md) |

@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 
 use crate::bytecode::{
@@ -44,9 +45,99 @@ fn seed_rng() -> u64 {
     seed
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Coverage {
+    pub main: Vec<bool>,
+    pub functions: Vec<Vec<bool>>,
+}
+
+impl Coverage {
+    pub fn total_instructions(&self) -> usize {
+        self.main.len() + self.functions.iter().map(Vec::len).sum::<usize>()
+    }
+
+    pub fn covered_instructions(&self) -> usize {
+        self.main.iter().filter(|hit| **hit).count()
+            + self
+                .functions
+                .iter()
+                .map(|function| function.iter().filter(|hit| **hit).count())
+                .sum::<usize>()
+    }
+
+    pub fn merge(&mut self, other: &Coverage) {
+        if self.main.len() < other.main.len() {
+            self.main.resize(other.main.len(), false);
+        }
+        for (hit, other_hit) in self.main.iter_mut().zip(&other.main) {
+            *hit = *hit || *other_hit;
+        }
+        if self.functions.len() < other.functions.len() {
+            self.functions.resize_with(other.functions.len(), Vec::new);
+        }
+        for (function, other_function) in self.functions.iter_mut().zip(&other.functions) {
+            if function.len() < other_function.len() {
+                function.resize(other_function.len(), false);
+            }
+            for (hit, other_hit) in function.iter_mut().zip(other_function) {
+                *hit = *hit || *other_hit;
+            }
+        }
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RunConfig {
     pub show_suppressed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DebugStopReason {
+    Entry,
+    Breakpoint,
+    Step,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DebugOutcome {
+    Paused { reason: DebugStopReason, line: u32 },
+    Finished,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DebugAction {
+    Continue,
+    StepIn,
+    StepOver,
+    StepOut,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DebugFrameInfo {
+    pub id: usize,
+    pub name: String,
+    pub line: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DebugMode {
+    Continue,
+    StepIn,
+    StepOver,
+    StepOut,
+}
+
+struct DebugState {
+    breakpoints: BTreeSet<u32>,
+    entry_pending: bool,
+    mode: DebugMode,
+    target_depth: usize,
+    last_checked: Option<(usize, usize, u32)>,
+    stop_location: Option<(usize, usize, u32)>,
+    pending_outcome: Option<(DebugStopReason, u32)>,
+    started: bool,
+    start_at_top: bool,
+    paused: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -74,6 +165,9 @@ pub struct Vm<'a> {
     frames: Vec<Frame>,
     rng: u64,
     caught_error: Option<Error>,
+    coverage: Option<Coverage>,
+    returned_value: Option<Value>,
+    debug: Option<DebugState>,
 }
 
 impl<'a> Vm<'a> {
@@ -87,6 +181,9 @@ impl<'a> Vm<'a> {
             frames: Vec::new(),
             rng: seed_rng(),
             caught_error: None,
+            coverage: None,
+            returned_value: None,
+            debug: None,
         }
     }
 
@@ -94,8 +191,240 @@ impl<'a> Vm<'a> {
         &self.program
     }
 
+    pub fn set_globals(&mut self, values: Vec<Value>) {
+        self.globals = values;
+    }
+
+    pub fn globals(&self) -> &[Value] {
+        &self.globals
+    }
+
+    pub fn global_value(&self, name: &str) -> Option<Value> {
+        let index = self
+            .program
+            .global_names
+            .iter()
+            .position(|known| known == name)?;
+        self.globals.get(index).cloned()
+    }
+
+    pub fn enable_coverage(&mut self) {
+        self.coverage = Some(Coverage {
+            main: vec![false; self.program.main.code.len()],
+            functions: self
+                .program
+                .functions
+                .iter()
+                .map(|function| vec![false; function.code.len()])
+                .collect(),
+        });
+    }
+
+    pub fn coverage(&self) -> Option<&Coverage> {
+        self.coverage.as_ref()
+    }
+
+    pub fn enable_debug(&mut self, stop_on_entry: bool) {
+        self.debug = Some(DebugState {
+            breakpoints: BTreeSet::new(),
+            entry_pending: stop_on_entry,
+            mode: DebugMode::Continue,
+            target_depth: 0,
+            last_checked: None,
+            stop_location: None,
+            pending_outcome: None,
+            started: false,
+            start_at_top: false,
+            paused: false,
+        });
+    }
+
+    pub fn set_debug_breakpoints(&mut self, lines: impl IntoIterator<Item = u32>) {
+        if let Some(debug) = &mut self.debug {
+            debug.breakpoints = lines.into_iter().collect();
+        }
+    }
+
+    pub fn debug_resume(&mut self, action: DebugAction) {
+        let depth = self.frames.len();
+        if let Some(debug) = &mut self.debug {
+            debug.paused = false;
+            debug.start_at_top = true;
+            debug.mode = match action {
+                DebugAction::Continue => DebugMode::Continue,
+                DebugAction::StepIn => DebugMode::StepIn,
+                DebugAction::StepOver => DebugMode::StepOver,
+                DebugAction::StepOut => DebugMode::StepOut,
+            };
+            debug.target_depth = match action {
+                DebugAction::StepOver => depth,
+                DebugAction::StepOut => depth.saturating_sub(1),
+                DebugAction::Continue | DebugAction::StepIn => 0,
+            };
+        }
+    }
+
+    pub fn run_debug(&mut self) -> Result<DebugOutcome, Error> {
+        let started = match &self.debug {
+            Some(debug) => debug.started,
+            None => {
+                return Err(Error::new(
+                    ErrorKind::Runtime,
+                    1,
+                    "Debug mode is not enabled for this machine.",
+                )
+                .attach_source(&self.program.source));
+            }
+        };
+        if !started {
+            if self.globals.len() != self.program.global_count as usize {
+                self.globals = vec![Value::Uninit; self.program.global_count as usize];
+            }
+            self.stack.clear();
+            self.stack.extend(std::iter::repeat_n(
+                Value::Uninit,
+                self.program.main.max_locals as usize,
+            ));
+            self.frames.clear();
+            self.frames.push(Frame {
+                function: None,
+                ip: 0,
+                base: 0,
+                call_pc: 0,
+            });
+            self.caught_error = None;
+            self.returned_value = None;
+            if let Some(debug) = &mut self.debug {
+                debug.started = true;
+            }
+        }
+        self.execute_loop()?;
+        if let Some(debug) = &mut self.debug {
+            if let Some((reason, line)) = debug.pending_outcome.take() {
+                return Ok(DebugOutcome::Paused { reason, line });
+            }
+        }
+        Ok(DebugOutcome::Finished)
+    }
+
+    pub fn debug_stack(&self) -> Vec<DebugFrameInfo> {
+        let total = self.frames.len();
+        let mut frames = Vec::with_capacity(total);
+        for index in (0..total).rev() {
+            let frame = self.frames[index];
+            let function = self.function_for(&frame);
+            let name = if function.name == "<main>" {
+                "main".to_string()
+            } else {
+                function.name.clone()
+            };
+            let line = if index + 1 == total {
+                function.line_at(frame.ip)
+            } else {
+                function.line_at(self.frames[index + 1].call_pc)
+            };
+            frames.push(DebugFrameInfo {
+                id: index,
+                name,
+                line,
+            });
+        }
+        frames
+    }
+
+    pub fn debug_locals(&self, frame_id: usize) -> Option<Vec<(String, Value)>> {
+        let frame = *self.frames.get(frame_id)?;
+        let function = self.function_for(&frame);
+        let mut locals = Vec::new();
+        let mut seen = HashSet::new();
+        for (slot, name) in function.local_names.iter().enumerate() {
+            if name.starts_with('<') || !seen.insert(name.clone()) {
+                continue;
+            }
+            let Some(value) = self.stack.get(frame.base.saturating_add(slot)) else {
+                continue;
+            };
+            if matches!(value, Value::Uninit) {
+                continue;
+            }
+            locals.push((name.clone(), value.clone()));
+        }
+        Some(locals)
+    }
+
+    pub fn debug_globals(&self) -> Vec<(String, Value)> {
+        let mut globals = Vec::new();
+        for (index, name) in self.program.global_names.iter().enumerate() {
+            let Some(value) = self.globals.get(index) else {
+                continue;
+            };
+            if matches!(value, Value::Uninit) {
+                continue;
+            }
+            globals.push((name.clone(), value.clone()));
+        }
+        globals
+    }
+
+    fn debug_pause_check(
+        &mut self,
+        frame_idx: usize,
+        pc: usize,
+        function: &Function,
+    ) -> Option<(DebugStopReason, u32)> {
+        let line = function.line_at(pc);
+        let depth = self.frames.len();
+        let base = self
+            .frames
+            .get(frame_idx)
+            .map(|frame| frame.base)
+            .unwrap_or(0);
+        let debug = self.debug.as_mut()?;
+        if !debug.started || debug.paused {
+            return None;
+        }
+        let current = (depth, base, line);
+        let previous = debug.last_checked;
+        debug.last_checked = Some(current);
+        let mut reason = None;
+        if debug.entry_pending {
+            debug.entry_pending = false;
+            reason = Some(DebugStopReason::Entry);
+        } else if debug.breakpoints.contains(&line) && previous != Some(current) {
+            reason = Some(DebugStopReason::Breakpoint);
+        } else {
+            match debug.mode {
+                DebugMode::Continue => {}
+                DebugMode::StepIn => {
+                    if Some(current) != debug.stop_location {
+                        reason = Some(DebugStopReason::Step);
+                    }
+                }
+                DebugMode::StepOver => {
+                    if depth <= debug.target_depth && Some(current) != debug.stop_location {
+                        reason = Some(DebugStopReason::Step);
+                    }
+                }
+                DebugMode::StepOut => {
+                    if depth <= debug.target_depth {
+                        reason = Some(DebugStopReason::Step);
+                    }
+                }
+            }
+        }
+        if let Some(reason) = reason {
+            debug.paused = true;
+            debug.stop_location = Some(current);
+            debug.pending_outcome = Some((reason, line));
+            return Some((reason, line));
+        }
+        None
+    }
+
     pub fn run(&mut self) -> Result<(), Error> {
-        self.globals = vec![Value::Uninit; self.program.global_count as usize];
+        if self.globals.len() != self.program.global_count as usize {
+            self.globals = vec![Value::Uninit; self.program.global_count as usize];
+        }
         self.stack.clear();
         self.stack.extend(std::iter::repeat_n(
             Value::Uninit,
@@ -108,12 +437,93 @@ impl<'a> Vm<'a> {
             base: 0,
             call_pc: 0,
         });
+        self.caught_error = None;
+        self.returned_value = None;
+        self.execute_loop()
+    }
 
+    pub fn run_function(&mut self, name: &str) -> Result<Value, Error> {
+        self.run_function_with_args(name, Vec::new())
+    }
+
+    pub fn run_function_with_args(&mut self, name: &str, args: Vec<Value>) -> Result<Value, Error> {
+        if self.globals.len() != self.program.global_count as usize {
+            self.globals = vec![Value::Uninit; self.program.global_count as usize];
+        }
+        let Some(index) = self
+            .program
+            .functions
+            .iter()
+            .position(|function| function.name == name)
+        else {
+            return Err(Error::new(
+                ErrorKind::Runtime,
+                1,
+                format!("I couldn't find a function called `{name}`."),
+            )
+            .attach_source(&self.program.source));
+        };
+        let arity = self.program.functions[index].arity as usize;
+        if arity != args.len() {
+            let line = self.program.functions[index].line_at(0);
+            let called = if args.is_empty() {
+                "none".to_string()
+            } else {
+                format!("{}", args.len())
+            };
+            return Err(Error::new(
+                ErrorKind::Runtime,
+                line,
+                format!(
+                    "`{name}` needs {arity} value{}, but I called it with {called}.",
+                    if arity == 1 { "" } else { "s" }
+                ),
+            )
+            .attach_source(&self.program.source));
+        }
+        let max_locals = self.program.functions[index].max_locals as usize;
+        self.stack.clear();
+        self.stack.extend(args);
+        if self.stack.len() < max_locals {
+            self.stack.extend(std::iter::repeat_n(
+                Value::Uninit,
+                max_locals - self.stack.len(),
+            ));
+        }
+        self.frames.clear();
+        self.frames.push(Frame {
+            function: Some(index as u32),
+            ip: 0,
+            base: 0,
+            call_pc: 0,
+        });
+        self.caught_error = None;
+        self.returned_value = None;
+        self.execute_loop()?;
+        Ok(self.returned_value.take().unwrap_or(Value::Null))
+    }
+
+    fn execute_loop(&mut self) -> Result<(), Error> {
         let program = Rc::clone(&self.program);
-        let mut frame_idx = 0usize;
-        let mut function = &program.main;
-        let mut base = 0usize;
-        let mut pc = 0usize;
+        let start_idx = match &self.debug {
+            Some(debug) if debug.start_at_top => self.frames.len().saturating_sub(1),
+            _ => 0,
+        };
+        if let Some(debug) = &mut self.debug {
+            debug.start_at_top = false;
+        }
+        let first = self
+            .frames
+            .get(start_idx)
+            .copied()
+            .expect("the execute loop needs an entry frame");
+        let mut frame_idx = start_idx;
+        let mut function = match first.function {
+            Some(index) => &program.functions[index as usize],
+            None => &program.main,
+        };
+        let mut base = first.base;
+        let mut pc = first.ip;
 
         macro_rules! reload {
             () => {{
@@ -143,6 +553,29 @@ impl<'a> Vm<'a> {
         }
 
         loop {
+            if self.debug_pause_check(frame_idx, pc, function).is_some() {
+                if let Some(frame) = self.frames.get_mut(frame_idx) {
+                    frame.ip = pc;
+                }
+                return Ok(());
+            }
+            let owner = self.frames.get(frame_idx).and_then(|frame| frame.function);
+            if let Some(coverage) = &mut self.coverage {
+                match owner {
+                    Some(index) => {
+                        if let Some(hits) = coverage.functions.get_mut(index as usize) {
+                            if let Some(hit) = hits.get_mut(pc) {
+                                *hit = true;
+                            }
+                        }
+                    }
+                    None => {
+                        if let Some(hit) = coverage.main.get_mut(pc) {
+                            *hit = true;
+                        }
+                    }
+                }
+            }
             let op = match function.code.get(pc) {
                 Some(op) => *op,
                 None => {
@@ -241,12 +674,15 @@ impl<'a> Vm<'a> {
                             (&self.stack[len - 2], &self.stack[len - 1])
                         {
                             if let Some(value) = a.checked_add(*b) {
-                                unsafe { self.stack.set_len(len - 2) };
                                 if self.frames.len() > 1 {
+                                    unsafe { self.stack.set_len(len - 2) };
                                     self.finish_return(Value::Number(value));
                                     reload!();
                                     continue;
                                 }
+                                let line = function.line_at(pc);
+                                hot_try!(self.return_from_frame(Value::Number(value), line));
+                                return Ok(());
                             }
                         }
                     }
@@ -284,13 +720,18 @@ impl<'a> Vm<'a> {
                             pc = target as usize;
                             continue;
                         }
-                        if return_slot == slot && self.frames.len() > 1 {
+                        if return_slot == slot {
                             if let Some(Value::Number(n)) =
                                 self.stack.get(base.wrapping_add(slot as usize))
                             {
-                                self.finish_return(Value::Number(*n));
-                                reload!();
-                                continue;
+                                if self.frames.len() > 1 {
+                                    self.finish_return(Value::Number(*n));
+                                    reload!();
+                                    continue;
+                                }
+                                let line = function.line_at(pc);
+                                hot_try!(self.return_from_frame(Value::Number(*n), line));
+                                return Ok(());
                             }
                         }
                     }
@@ -304,11 +745,11 @@ impl<'a> Vm<'a> {
                             reload!();
                             continue;
                         }
-                    } else {
-                        pc = target as usize;
-                        continue;
+                        hot_try!(self.return_from_frame(value, line));
+                        return Ok(());
                     }
-                    let _: () = hot_try!(Err::<(), Error>(self.internal_error(line)));
+                    pc = target as usize;
+                    continue;
                 }
                 Op::CompareLocalConstJump {
                     slot,
@@ -685,6 +1126,9 @@ impl<'a> Vm<'a> {
                     pc = 0;
                 }
                 Ok(Step::Leave) => {
+                    if self.frames.is_empty() {
+                        return Ok(());
+                    }
                     frame_idx = self.frames.len().saturating_sub(1);
                     function = match self.frames[frame_idx].function {
                         Some(index) => &program.functions[index as usize],
@@ -1790,8 +2234,14 @@ impl<'a> Vm<'a> {
 
     #[inline(always)]
     fn return_from_frame(&mut self, value: Value, line: u32) -> Result<(), Error> {
-        if self.frames.len() <= 1 {
+        if self.frames.is_empty() {
             return Err(self.internal_error(line));
+        }
+        if self.frames.len() == 1 {
+            self.frames.pop();
+            self.stack.clear();
+            self.returned_value = Some(value);
+            return Ok(());
         }
         let Some(frame) = self.frames.pop() else {
             return Err(self.internal_error(line));
@@ -3618,6 +4068,50 @@ impl<'a> Vm<'a> {
                     .unwrap_or(0.0);
                 Ok(Value::float(seconds))
             }
+            Builtin::Assert => {
+                let Some(condition) = args.first() else {
+                    return Err(self.internal_error(line));
+                };
+                let truthy = condition.truthy().map_err(|_| {
+                    self.runtime_error(
+                        line,
+                        "`assert(...)` needs a condition that can be true or false. Give the variable a value first.",
+                    )
+                })?;
+                if truthy {
+                    return Ok(Value::Null);
+                }
+                let message = match args.get(1) {
+                    Some(Value::Text(text)) => format!("Assertion failed: {text}"),
+                    Some(other) => {
+                        return Err(self.runtime_error(
+                            line,
+                            format!(
+                                "The message for `assert(...)` must be text, but I found {}.",
+                                article(other.type_name())
+                            ),
+                        ))
+                    }
+                    None => "Assertion failed.".to_string(),
+                };
+                Err(self.runtime_error(line, message))
+            }
+            Builtin::AssertEq => {
+                let (Some(actual), Some(expected)) = (args.first(), args.get(1)) else {
+                    return Err(self.internal_error(line));
+                };
+                if actual.equals(expected) {
+                    return Ok(Value::Null);
+                }
+                Err(self.runtime_error(
+                    line,
+                    format!(
+                        "`assert_eq` failed: expected {}, but found {}.",
+                        describe_assert_value(expected),
+                        describe_assert_value(actual)
+                    ),
+                ))
+            }
             Builtin::Sin | Builtin::Cos | Builtin::Tan | Builtin::Log | Builtin::Exp => {
                 let number = match args.first() {
                     Some(Value::Number(number)) => number.as_f64(),
@@ -3671,6 +4165,13 @@ impl<'a> Vm<'a> {
                 }
             }
         }
+    }
+}
+
+fn describe_assert_value(value: &Value) -> String {
+    match value {
+        Value::Text(text) => format!("{text:?}"),
+        _ => value.display(),
     }
 }
 
@@ -4024,5 +4525,60 @@ mod tests {
         assert_eq!(decimal_round(-2.5, 0, true).unwrap(), -3.0);
         assert_eq!(decimal_round(0.005, 2, true).unwrap(), 0.01);
         assert_eq!(decimal_round(0.0049, 2, true).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn run_function_calls_named_top_level_functions() {
+        let program = compile(
+            "let base = 10;\nfunc add(a, b):\n    return a + b;\nfunc use_global():\n    return base + 5;\n",
+        )
+        .unwrap();
+        let mut host = InMemoryHost::new();
+        let mut vm = Vm::new(program, &mut host, RunConfig::default());
+        vm.run().unwrap();
+        assert_eq!(vm.run_function("use_global").unwrap().display(), "15");
+        let error = vm.run_function("add").unwrap_err();
+        assert!(error.message.contains("needs 2 values"));
+        let missing = vm.run_function("missing").unwrap_err();
+        assert!(missing.message.contains("couldn't find a function"));
+    }
+
+    #[test]
+    fn coverage_tracks_executed_instructions() {
+        let program = compile(
+            "func pick(flag):\n    if flag:\n        return 1;\n    return 2;\noutput(pick(true));\n",
+        )
+        .unwrap();
+        let mut host = InMemoryHost::new();
+        let mut vm = Vm::new(program, &mut host, RunConfig::default());
+        vm.enable_coverage();
+        vm.run().unwrap();
+        let coverage = vm.coverage().unwrap();
+        let covered = coverage.covered_instructions();
+        let total = coverage.total_instructions();
+        assert!(covered > 0);
+        assert!(covered < total);
+    }
+
+    #[test]
+    fn assert_builtins_report_friendly_failures() {
+        assert!(run(
+            "assert(1);\nassert_eq(1 + 1, 2);\nassert_eq([1, 2], [1, 2]);\nassert(true, \"fine\");\n"
+        )
+        .is_ok());
+        let failed = run("assert(false, \"custom message\");\n").unwrap_err();
+        assert_eq!(failed.kind, ErrorKind::Runtime);
+        assert_eq!(failed.message, "Assertion failed: custom message");
+        let false_condition = run("assert(0);\n").unwrap_err();
+        assert_eq!(false_condition.message, "Assertion failed.");
+        let unequal = run("assert_eq(2, 3);\n").unwrap_err();
+        assert_eq!(
+            unequal.message,
+            "`assert_eq` failed: expected 3, but found 2."
+        );
+        let bad_message = run("assert(false, 5);\n").unwrap_err();
+        assert!(bad_message
+            .message
+            .contains("message for `assert(...)` must be text"));
     }
 }
